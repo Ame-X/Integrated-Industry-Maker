@@ -28,11 +28,13 @@ a second source of factory state.
 Install [Bun](https://bun.sh/), then open the included memory fab:
 
 ```bash
-git clone https://github.com/luokerenx4/integrated-industry-maker.git
-cd integrated-industry-maker
+git clone https://github.com/Ame-X/Integrated-Industry-Maker.git
+cd Integrated-Industry-Maker
 bun install
 bun run inm session examples/memory-fab
 ```
+
+`luokerenx4/integrated-industry-maker` may mirror the same content.
 
 `inm session` starts or reconnects to the project-local Studio, chooses an
 available port, and opens the current work item. Checked-in immutable Runs make

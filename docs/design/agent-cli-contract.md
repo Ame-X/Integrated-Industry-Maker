@@ -16,7 +16,7 @@ Every successful `--json` invocation writes exactly one JSON value to stdout:
 
 ```json
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "ok": true,
   "command": "inspect",
   "context": { "scope": "project", "project": {}, "selection": {}, "hashes": {} },
@@ -34,7 +34,7 @@ Every failed `--json` invocation writes no stdout and exactly one error envelope
 
 ```json
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "ok": false,
   "command": "candidate",
   "context": { "scope": "global" },
@@ -51,7 +51,7 @@ Every failed `--json` invocation writes no stdout and exactly one error envelope
 
 Error codes and structured issue paths are stable machine contracts. Display messages may improve. Exit `0` means success, `1` means an operation/validation/test failure, `2` means invalid CLI usage, and `130` means an operator cancelled a cooperative long operation. JSON stdout is reserved for the result.
 
-Every V2 envelope has `execution`. Ordinary bounded commands use `null`. Benchmark evaluation, Candidate preview/apply, Design run, and Design continuation use the same Core `OperationExecutionState` as Studio: one id, exact subject, project, running/terminal status, timestamps, cancellation request, duration, latest Core progress, progress-event count, completion artifacts, and error. The CLI creates this identity locally and does not require a Studio server. The execution handle is operational state; the completed Core result, Candidate receipt, Blueprint, or immutable Design Run remains industrial authority.
+Every ordinary V3 envelope has `execution`. Ordinary bounded commands use `null`. Benchmark evaluation, Candidate preview/apply, Design run, and Design continuation use the same Core `OperationExecutionState` as Studio: one id, exact subject, project, running/terminal status, timestamps, cancellation request, duration, latest Core progress, progress-event count, completion artifacts, and error. The CLI creates this identity locally and does not require a Studio server. The execution handle is operational state; the completed Core result, Candidate receipt, Blueprint, or immutable Design Run remains industrial authority.
 
 Strict Design Run reopen is one such contract: obsolete evidence returns `design.invalid-run` and never becomes rankable, continuable, or promotable. Studio consumes the same project-qualified API code/message. Its visual projection may keep the copied hash selected and explain that it is historical, but it does not reinterpret or suppress the strict machine failure and does not describe the read as though an effectful Design operation failed.
 
@@ -59,7 +59,7 @@ Long-running Design execution has one explicit secondary channel. `inm design --
 
 Standalone Benchmark and Candidate evaluation use the same secondary-channel rule. `--progress ndjson --json` emits one `benchmark` or `candidate` progress envelope per Core case event on stderr and reserves stdout for the single final result. `BlueprintBenchmarkProgress` V3 identifies the exact locked case, monotonic sequence, completed/total case evaluations, `sequential`, `isolated`, or bounded-`parallel` execution mode, concurrency, baseline-cache reuse, and operational compilation/cache/evaluation/comparison/Worker timings. Benchmark uses locked-baseline and Candidate phases. Candidate review uses locked-baseline, current-factory, and proposed-factory phases because its incremental comparison requires one additional exact wave. CLI `auto` keeps one/two-case commands sequential; Studio `background` selects isolated execution for those cases and parallel execution for larger sets. Starts and completions remain ordered by the locked manifest; Worker finish order never changes Agent evidence. Timings diagnose runtime cost but are never copied into a Benchmark result, Candidate receipt, Design Run, or content hash. Human mode is the default only for non-JSON evaluation; JSON mode defaults to `off`. `--progress off` remains available for pipelines that want no secondary channel.
 
-`SIGINT` and `SIGTERM` request cancellation through the same `AbortSignal` used by Studio. Sequential execution observes it between exact cases; isolated and parallel execution terminate every outstanding Worker and reject the whole wave. A cancelled Design writes no partial immutable run; a cancelled Candidate Apply does not cross its guarded write boundary. If the request arrives only after Core has atomically committed and returned, the completed result wins rather than being falsely relabelled. JSON/NDJSON mode emits no prose: any earlier progress lines are followed by one compact V2 error envelope with `error.code: operation.cancelled`, the same execution id, terminal `cancelled` status, and no invented completion artifact. A second signal is the explicit immediate-termination escape hatch.
+`SIGINT` and `SIGTERM` request cancellation through the same `AbortSignal` used by Studio. Sequential execution observes it between exact cases; isolated and parallel execution terminate every outstanding Worker and reject the whole wave. A cancelled Design writes no partial immutable run; a cancelled Candidate Apply does not cross its guarded write boundary. If the request arrives only after Core has atomically committed and returned, the completed result wins rather than being falsely relabelled. JSON/NDJSON mode emits no prose: any earlier progress lines are followed by one compact V3 error envelope with `error.code: operation.cancelled`, the same execution id, terminal `cancelled` status, and no invented completion artifact. A second signal is the explicit immediate-termination escape hatch.
 
 INM is pre-alpha. An envelope/schema version change replaces commands, documentation, and public-binary tests together; it does not add legacy output aliases.
 

@@ -1,6 +1,8 @@
 import type { CompiledFactoryProject, InmManifest, OperationExecutionState, ProjectEvidenceHashes, ProjectHashes, ProjectOperationContext, ProjectWorkbenchSnapshot } from "@inm/core";
 
 export const CLI_SCHEMA_VERSION = 3 as const;
+/** Secondary stderr progress channel for `--progress ndjson`; independent of ordinary V3 envelopes. */
+export const CLI_PROGRESS_SCHEMA_VERSION = 2 as const;
 
 export interface CliProjectIdentity {
   id: string;
@@ -72,7 +74,7 @@ export interface CliErrorEnvelope {
 }
 
 export interface CliProgressEnvelope<T = unknown> {
-  schemaVersion: typeof CLI_SCHEMA_VERSION;
+  schemaVersion: typeof CLI_PROGRESS_SCHEMA_VERSION;
   type: "progress";
   command: string;
   execution: OperationExecutionState;
@@ -113,7 +115,7 @@ export function cliSuccess<T>(command: string, data: T, options: CliSuccessOptio
 }
 
 export function cliProgress<T>(command: string, execution: OperationExecutionState, progress: T): CliProgressEnvelope<T> {
-  return { schemaVersion: CLI_SCHEMA_VERSION, type: "progress", command, execution, progress };
+  return { schemaVersion: CLI_PROGRESS_SCHEMA_VERSION, type: "progress", command, execution, progress };
 }
 
 export function cliError(command: string, code: string, message: string, options: {
