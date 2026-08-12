@@ -25,7 +25,7 @@ WORKSPACE COMMANDS
 PROJECT COMMANDS
   schema [kind]               List or emit project artifact JSON Schemas
   validate <path>             Parse, resolve, and compile a blueprint
-  inspect <path>              Show assets, topology, objective, hashes, and runs
+  inspect <path>              Dense Agent orientation; humans prefer --section/--json
   observe <path>              Bind exact run evidence to required Factory views
   investigate <path>          Preserve or resume a project-local industrial inquiry
   analyze <path>              Compile nominal process rates and material balance
