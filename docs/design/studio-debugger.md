@@ -10,7 +10,7 @@ Studio is a debugger for compiled industrial systems and completed runs plus an 
 
 ## Navigation
 
-The root route presents available projects. Selecting one follows its real `/<project-id>` link and initializes that project as a fresh document boundary before opening its task-oriented Overview. Stable project-qualified routes cover `factory`, `runs`, `catalog`, `analysis`, `experiments`, `designs`, and `investigations`; catalog assets, diagnostics, Factory devices/connections, Benchmarks, Candidate Change Sets, Design Programs, Design Run hashes, Investigation ids, and the exact `runs?from=<id>&to=<id>` pair retain their subject identity in the URL. Navigation inside one project uses real stable destinations while preserving client-side transitions. Catalog, Analysis, Experiments, Design, and Investigation are route-backed surfaces over the underlying view: browser back/reload reconstructs them, while their close button or Escape replaces the surface with its recorded same-project origin (or the project Overview after a direct deep link). A strict valid Design Run hash that no longer satisfies current evidence identity remains readable in its copied URL with exact historical reasons, but it cannot own default selection, continuation, or promotion. Invalid deep links retain their URL and strict error notice. The current Core authority, when present, is the ordinary default route transition. Switching primary destinations replaces an open surface instead of leaving it immediately behind in history. Clearing a Factory object by toggle, empty-scene click, inspector close, or Escape also clears its object URL. The back button returns to the launcher; there is no in-project project switcher. Every data, comparison, investigation, experiment, candidate, and asset request is namespaced under `/api/projects/<project-id>/...` and confined to that project root.
+The root route presents available projects. `GET /api/projects` reports each project's completed-run inventory from the same `listRuns` set as the project RUNS badge and `overview.counts.runs`. Current-engine and hash compatibility still select default Factory evidence; they must not silently replace that inventory on the launcher card. Selecting one project follows its real `/<project-id>` link and initializes that project as a fresh document boundary before opening its task-oriented Overview. Stable project-qualified routes cover `factory`, `runs`, `catalog`, `analysis`, `experiments`, `designs`, and `investigations`; catalog assets, diagnostics, Factory devices/connections, Benchmarks, Candidate Change Sets, Design Programs, Design Run hashes, Investigation ids, and the exact `runs?from=<id>&to=<id>` pair retain their subject identity in the URL. Navigation inside one project uses real stable destinations while preserving client-side transitions. Catalog, Analysis, Experiments, Design, and Investigation are route-backed surfaces over the underlying view: browser back/reload reconstructs them, while their close button or Escape replaces the surface with its recorded same-project origin (or the project Overview after a direct deep link). A strict valid Design Run hash that no longer satisfies current evidence identity remains readable in its copied URL with exact historical reasons, but it cannot own default selection, continuation, or promotion. Invalid deep links retain their URL and strict error notice. The current Core authority, when present, is the ordinary default route transition. Switching primary destinations replaces an open surface instead of leaving it immediately behind in history. Clearing a Factory object by toggle, empty-scene click, inspector close, or Escape also clears its object URL. The back button returns to the launcher; there is no in-project project switcher. Every data, comparison, investigation, experiment, candidate, and asset request is namespaced under `/api/projects/<project-id>/...` and confined to that project root.
 
 ## Project orientation API
 
@@ -96,6 +96,7 @@ Inspectors are navigation and debugging surfaces only. They contain no Blueprint
 - Shared Investigation storage/currentness: `packages/inm-core/src/investigation.ts`
 - Immutable Run comparison and historical Workbench projection: `packages/inm-core/src/run-comparison.ts`, `packages/inm-core/src/workbench.ts`
 - Project/run data server: `packages/inm-studio/src/server.ts`
+- Launcher completed-run inventory: `packages/inm-studio/src/project-index.ts`
 - React/Three UI: `packages/inm-studio/src/main.tsx`
 - Investigation UI: `packages/inm-studio/src/investigation-workbench.tsx`
 - Factory presentation policy: `packages/inm-studio/src/factory-presentation.ts`
@@ -105,6 +106,7 @@ Inspectors are navigation and debugging surfaces only. They contain no Blueprint
 ## Verification
 
 ```bash
+bun test packages/inm-studio/src/project-index.test.ts
 bun test packages/inm-studio
 bun run inm studio serve examples/ironworks --port 4178 --no-open
 ```
@@ -115,6 +117,7 @@ Run-comparison QA additionally opens the copied `100-simulate → 101-simulate` 
 
 ## Change checklist
 
+- Keep the launcher run count equal to the completed-run inventory shown by the project RUNS badge.
 - Keep Studio read-only with respect to Blueprint, Benchmark locks, and run history.
 - Add new industrial semantics to compiled/analysis data before rendering them.
 - Keep equipment profiles generic and asset-selected; never infer project appearance from an asset id.
