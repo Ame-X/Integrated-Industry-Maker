@@ -8,7 +8,7 @@ import * as THREE from "three";
 import "./styles.css";
 import { connectedSceneObjects, normalizeStudioSelection, selectStudioObject, type StudioSelection } from "./selection";
 import { factoryPresentation, type FactoryLabelDensity, type FactoryPresentation as FactoryPresentationPolicy, type FactoryPresentationRequest } from "./factory-presentation";
-import { analysisPath, catalogPath, designPath, experimentPath, factoryObjectPath, factoryRunId, investigationPath, overlayReturnPath, projectPath, requiresFullProjectData, runComparisonIds, runComparisonPath, studioRoute, viewPath, type AssetKind, type StudioView } from "./routes";
+import { analysisPath, catalogPath, designPath, experimentPath, factoryObjectPath, factoryRunId, investigationPath, overlayClosePath, projectLocation, projectPath, requiresFullProjectData, runComparisonIds, runComparisonPath, studioRoute, viewPath, type AssetKind, type StudioView } from "./routes";
 import { ExperimentWorkbench } from "./experiment-workbench";
 import { DesignWorkbench } from "./design-workbench";
 import { InvestigationWorkbench } from "./investigation-workbench";
@@ -1776,7 +1776,10 @@ function AssetBrowser({ data, initialKind = "devices", initialId, onNavigate, on
     <section className="asset-browser" role="dialog" aria-modal="true" aria-label="Project assets">
       <header className="asset-browser-header">
         <div><span className="eyebrow">PROJECT CATALOG</span><h2>{data.name}</h2><p>Self-contained · {data.assets.devices.length} devices · {data.assets.resources.length} resources · {data.assets.processes.length} processes · {data.assets.routes.length} routes</p></div>
-        <button className="icon-button" onClick={onClose} aria-label="Close asset browser">×</button>
+        <div className="workbench-chrome">
+          <button className="workbench-back" type="button" data-testid="catalog-back" onClick={onClose}>Back to {data.name}</button>
+          <button className="icon-button" onClick={onClose} aria-label="Close asset browser">×</button>
+        </div>
       </header>
       <div className="asset-browser-body">
         <nav className="asset-kinds" aria-label="Asset categories">
@@ -1896,7 +1899,10 @@ function AnalysisBrowser({ data, focusDiagnostic, onClose }: { data: StudioData;
     <section className={`analysis-browser ${focusDiagnostic ? "has-focus" : ""}`} role="dialog" aria-modal="true" aria-label="Industrial analysis">
       <header className="analysis-header">
         <div><span className="eyebrow">COMPILED INDUSTRIAL MODEL</span><h2>{data.name}</h2><p>Nominal design envelope + measured selected-run flow</p></div>
-        <button className="icon-button" onClick={onClose} aria-label="Close industrial analysis">×</button>
+        <div className="workbench-chrome">
+          <button className="workbench-back" type="button" data-testid="analysis-back" onClick={onClose}>Back to {data.name}</button>
+          <button className="icon-button" onClick={onClose} aria-label="Close industrial analysis">×</button>
+        </div>
       </header>
       <div className="analysis-summary">
         <Metric label="DECLARATIVE DEVICES" value={String(analysis.declarativeDevices)} accent />
@@ -2761,7 +2767,7 @@ function App() {
     if (path === window.location.pathname) return;
     const overlay = view === "catalog" || view === "analysis" || view === "experiments" || view === "designs" || view === "investigations";
     const currentOverlay = routeView === "catalog" || routeView === "analysis" || routeView === "experiments" || routeView === "designs" || routeView === "investigations";
-    const state = overlay ? currentOverlay ? window.history.state : { inmOverlayFrom: window.location.pathname } : {};
+    const state = overlay ? currentOverlay ? window.history.state : { inmOverlayFrom: projectLocation() } : {};
     if (currentOverlay) window.history.replaceState(overlay ? state : {}, "", path);
     else window.history.pushState(state, "", path);
     setRouteView(view); setRouteExperiment(view === "experiments" ? "" : null); setRouteCandidate(null);
@@ -2780,19 +2786,29 @@ function App() {
 
   const closeRouteSurface = useCallback(() => {
     if (!routeProject) return;
-    const path = overlayReturnPath(routeProject, window.history.state) ?? projectPath(routeProject);
-    const nextRoute = studioRoute(path);
+    const path = overlayClosePath(routeProject, routeView, window.history.state, {
+      experimentId: routeExperiment,
+      designProgramId: routeDesignProgram,
+      investigationId: routeInvestigation,
+      diagnosticId: routeDiagnostic,
+      assetKind: routeAssetKind,
+    });
+    const pathname = path.split(/[?#]/, 1)[0] ?? path;
+    const search = path.includes("?") ? `?${path.split("?", 2)[1]!.split("#", 1)[0]}` : "";
+    const nextRoute = studioRoute(pathname);
     window.history.replaceState({}, "", path);
     setRouteView(nextRoute.view); setRouteExperiment(nextRoute.experimentId); setRouteCandidate(nextRoute.candidateId);
     setRouteDesignProgram(nextRoute.designProgramId); setRouteDesignRun(nextRoute.designRunId);
     setRouteInvestigation(nextRoute.investigationId);
     setRouteAssetKind(nextRoute.assetKind); setRouteAssetId(nextRoute.assetId); setRouteDiagnostic(nextRoute.diagnosticId); setSelection(nextRoute.selection);
-  }, [routeProject]);
+    if (nextRoute.view === "factory") setRouteRun(factoryRunId(search));
+    else if (nextRoute.view === "runs") setRouteRunComparison(runComparisonIds(search));
+  }, [routeAssetKind, routeDesignProgram, routeDiagnostic, routeExperiment, routeInvestigation, routeProject, routeView]);
 
   const navigateExperiment = useCallback((experimentId: string | null) => {
     if (!routeProject) return;
     if (experimentId === null) { closeRouteSurface(); return; }
-    const state = routeView === "experiments" ? window.history.state : { inmOverlayFrom: window.location.pathname };
+    const state = routeView === "experiments" ? window.history.state : { inmOverlayFrom: projectLocation() };
     window.history.pushState(state, "", experimentPath(routeProject, experimentId || undefined));
     setRouteView(experimentId === null ? "overview" : "experiments");
     setRouteExperiment(experimentId);
@@ -2810,13 +2826,13 @@ function App() {
 
   const navigateCandidateDirect = useCallback((experimentId: string, candidateId: string) => {
     if (!routeProject) return;
-    window.history.pushState({ inmOverlayFrom: window.location.pathname }, "", experimentPath(routeProject, experimentId, candidateId));
+    window.history.pushState({ inmOverlayFrom: projectLocation() }, "", experimentPath(routeProject, experimentId, candidateId));
     setRouteView("experiments"); setRouteExperiment(experimentId); setRouteCandidate(candidateId);
   }, [routeProject]);
 
   const navigateDesignProgram = useCallback((programId: string) => {
     if (!routeProject) return;
-    const state = routeView === "designs" ? window.history.state : { inmOverlayFrom: window.location.pathname };
+    const state = routeView === "designs" ? window.history.state : { inmOverlayFrom: projectLocation() };
     window.history.pushState(state, "", designPath(routeProject, programId));
     setRouteView("designs"); setRouteDesignProgram(programId); setRouteDesignRun(null);
     setRouteExperiment(null); setRouteCandidate(null); setRouteAssetKind(null); setRouteAssetId(null); setRouteDiagnostic(null); setSelection(null);
@@ -2862,7 +2878,7 @@ function App() {
     if (investigationId === null) { closeRouteSurface(); return; }
     const state = routeView === "investigations"
       ? window.history.state
-      : { inmOverlayFrom: window.location.pathname };
+      : { inmOverlayFrom: projectLocation() };
     const evidenceQuery = new URLSearchParams(window.location.search);
     const comparisonFrom = evidenceQuery.get("from");
     const comparisonTo = evidenceQuery.get("to");
@@ -2894,7 +2910,7 @@ function App() {
 
   const navigateAnalysisDiagnostic = useCallback((diagnosticId: string | null) => {
     if (!routeProject) return;
-    const state = routeView === "analysis" ? window.history.state : { inmOverlayFrom: window.location.pathname };
+    const state = routeView === "analysis" ? window.history.state : { inmOverlayFrom: projectLocation() };
     window.history.pushState(state, "", analysisPath(routeProject, diagnosticId));
     setRouteView("analysis"); setRouteDiagnostic(diagnosticId);
   }, [routeProject, routeView]);
@@ -3073,9 +3089,12 @@ function App() {
       : data?.projectId === routeProject ? data.experiments : null;
     if (!experiments && !routeSurfaceError) return <ProjectLoading projectId={routeProject} onBack={() => navigateProject(null)} />;
     if (!experiments || routeSurfaceError) return <div className="route-state error-state"><div className="route-mark">!</div><span>EXPERIMENTS UNAVAILABLE</span><strong>{routeSurfaceError ?? routeProject}</strong><button onClick={() => navigateProject(null)}>← PROJECTS</button></div>;
+    const projectTitle = data?.projectId === routeProject && data.name
+      || index?.projects.find((item) => item.id === routeProject)?.name
+      || routeProject;
     return <main className="project-shell experiment-route-shell">
       <ExperimentWorkbench
-        projectId={routeProject} experiments={experiments} selectedId={routeExperiment || null} selectedCandidateId={routeCandidate}
+        projectId={routeProject} projectTitle={projectTitle} experiments={experiments} selectedId={routeExperiment || null} selectedCandidateId={routeCandidate}
         refreshRevision={projectRefreshRevision}
         onSelect={(experimentId) => navigateExperiment(experimentId)} onSelectCandidate={navigateCandidate} onDesignSource={navigateDesignSource}
         onInvestigationSource={navigateInvestigationSource} onClose={closeRouteSurface}
@@ -3088,18 +3107,25 @@ function App() {
       : data?.projectId === routeProject ? data.designPrograms : null;
     if (!programs && !routeSurfaceError) return <ProjectLoading projectId={routeProject} onBack={() => navigateProject(null)} />;
     if (!programs || routeSurfaceError) return <div className="route-state error-state"><div className="route-mark">!</div><span>DESIGNS UNAVAILABLE</span><strong>{routeSurfaceError ?? routeProject}</strong><button onClick={() => navigateProject(null)}>← PROJECTS</button></div>;
+    const projectTitle = data?.projectId === routeProject && data.name
+      || index?.projects.find((item) => item.id === routeProject)?.name
+      || routeProject;
     return <main className="project-shell design-route-shell">
       <DesignWorkbench
-        projectId={routeProject} programs={programs} selectedProgramId={routeDesignProgram || null} selectedRunId={routeDesignRun}
+        projectId={routeProject} projectTitle={projectTitle} programs={programs} selectedProgramId={routeDesignProgram || null} selectedRunId={routeDesignRun}
         refreshRevision={projectRefreshRevision}
         onSelectProgram={navigateDesignProgram} onSelectRun={navigateDesignRun} onCandidate={navigateCandidateDirect} onClose={closeRouteSurface}
       />
     </main>;
   }
   if (routeView === "investigations") {
+    const projectTitle = data?.projectId === routeProject && data.name
+      || index?.projects.find((item) => item.id === routeProject)?.name
+      || routeProject;
     return <main className="project-shell investigation-route-shell">
       <InvestigationWorkbench
         projectId={routeProject}
+        projectTitle={projectTitle}
         selectedId={routeInvestigation || null}
         refreshRevision={projectRefreshRevision}
         onSelect={navigateInvestigation}

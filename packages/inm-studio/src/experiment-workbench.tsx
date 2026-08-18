@@ -68,9 +68,10 @@ function PhysicalEconomicsEvidence({
 }
 
 export function ExperimentWorkbench({
-  projectId, experiments, selectedId, selectedCandidateId, refreshRevision, onSelect, onSelectCandidate, onDesignSource, onInvestigationSource, onClose,
+  projectId, projectTitle, experiments, selectedId, selectedCandidateId, refreshRevision, onSelect, onSelectCandidate, onDesignSource, onInvestigationSource, onClose,
 }: {
   projectId: string;
+  projectTitle: string;
   experiments: BlueprintBenchmarkSummary[];
   selectedId: string | null;
   selectedCandidateId: string | null;
@@ -275,7 +276,11 @@ export function ExperimentWorkbench({
     <section className="experiment-workbench" role="dialog" aria-modal="true" aria-label="Experiment workbench" data-testid="experiment-workbench">
       <header className="experiment-header">
         <div><span className="eyebrow">SHARED HUMAN + AI WORKBENCH</span><h2>Blueprint experiments</h2><p>Same locked evaluator as <code>inm benchmark --json</code></p></div>
-        <button className="icon-button" aria-label="Close experiment workbench" onClick={onClose}>×</button>
+        <div className="workbench-chrome">
+          <div className="workbench-identity"><small>PROJECT</small><strong>{projectTitle}</strong><code>{projectId}</code></div>
+          <button className="workbench-back" type="button" data-testid="experiment-back" onClick={onClose}>Back to {projectTitle}</button>
+          <button className="icon-button" aria-label="Close experiment workbench" onClick={onClose}>×</button>
+        </div>
       </header>
       <aside className="experiment-list" aria-label="Project experiments">
         <div className="experiment-list-title"><span>PROJECT PROGRAMS</span><b>{experiments.length}</b></div>

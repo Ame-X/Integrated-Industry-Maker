@@ -45,7 +45,7 @@ Closing or changing selection detaches the page observer; pressing `CANCEL` expl
 
 ## Stable navigation and accessible operation
 
-The project remains the root context. `/<project>/experiments/<benchmark>` is a stable, reloadable, shareable view. Closing the workbench returns to `/<project>`; browser history restores both states.
+The project remains the root context. `/<project>/experiments/<benchmark>` is a stable, reloadable, shareable view. The workbench names the owning project and exposes a labeled `Back to <project title>` control. Closing restores the previous project place, including its query identity, or the Experiments tab after a nested deep link; it does not silently drop a tab-opened overlay onto Overview. Browser history restores both states.
 
 The workbench uses a native dialog role, named buttons, ordinary buttons for experiment selection, stable test ids for programmatic execution, structured case rows, and textual verdict/diff output. Every locked and current-factory case owns a stable fragment anchor. Above the current-factory cases, one physical-capital ledger shows total build cost, recovered-versus-spent equipment/endpoint/line cost, area and transport-cell changes, plus the exact Objective boundary and remaining headroom. Objective constraints render beneath the corresponding case, open automatically when either side fails, and show current/baseline value, proposed/candidate value, direction, threshold, deficit, and pass transition. Candidate evaluation is not an immutable Factory Run, so these anchors reopen exact retained comparison evidence without inventing a replay identity. The 3D canvas is not required to operate or understand a Benchmark.
 
