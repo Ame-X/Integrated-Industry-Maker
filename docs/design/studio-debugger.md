@@ -10,7 +10,7 @@ Studio is a debugger for compiled industrial systems and completed runs plus an 
 
 ## Navigation
 
-The root route presents available projects. Selecting one follows its real `/<project-id>` link and initializes that project as a fresh document boundary before opening its task-oriented Overview. Stable project-qualified routes cover `factory`, `runs`, `catalog`, `analysis`, `experiments`, `designs`, and `investigations`; catalog assets, diagnostics, Factory devices/connections, Benchmarks, Candidate Change Sets, Design Programs, Design Run hashes, Investigation ids, and the exact `runs?from=<id>&to=<id>` pair retain their subject identity in the URL. Navigation inside one project uses real stable destinations while preserving client-side transitions. Catalog, Analysis, Experiments, Design, and Investigation are route-backed surfaces over the underlying view: browser back/reload reconstructs them, while their close button or Escape replaces the surface with its recorded same-project origin (or the project Overview after a direct deep link). A strict valid Design Run hash that no longer satisfies current evidence identity remains readable in its copied URL with exact historical reasons, but it cannot own default selection, continuation, or promotion. Invalid deep links retain their URL and strict error notice. The current Core authority, when present, is the ordinary default route transition. Switching primary destinations replaces an open surface instead of leaving it immediately behind in history. Clearing a Factory object by toggle, empty-scene click, inspector close, or Escape also clears its object URL. The back button returns to the launcher; there is no in-project project switcher. Every data, comparison, investigation, experiment, candidate, and asset request is namespaced under `/api/projects/<project-id>/...` and confined to that project root.
+The root route presents available projects. Selecting one follows its real `/<project-id>` link and initializes that project as a fresh document boundary before opening its task-oriented Overview. Stable project-qualified routes cover `factory`, `runs`, `catalog`, `analysis`, `experiments`, `designs`, and `investigations`; catalog assets, diagnostics, Factory devices/connections, Benchmarks, Candidate Change Sets, Design Programs, Design Run hashes, Investigation ids, and the exact `runs?from=<id>&to=<id>` pair retain their subject identity in the URL. Navigation inside one project uses real stable destinations while preserving client-side transitions. Catalog, Analysis, Experiments, Design, and Investigation are route-backed surfaces over the underlying view: browser back/reload reconstructs them, while their close button or Escape replaces the surface with its recorded same-project origin (or the project Overview after a direct deep link). A strict valid Design Run hash that no longer satisfies current evidence identity remains readable in its copied URL with exact historical reasons, but it cannot own default selection, continuation, or promotion. Invalid deep links retain their URL and strict error notice. An unknown project view or sub-route is still a Studio document: the server serves the same HTML shell, the client keeps the project id, and a styled card offers Back to project or the launcher. It never becomes a raw framework `Not found`. The current Core authority, when present, is the ordinary default route transition. Switching primary destinations replaces an open surface instead of leaving it immediately behind in history. Clearing a Factory object by toggle, empty-scene click, inspector close, or Escape also clears its object URL. The back button returns to the launcher; there is no in-project project switcher. Every data, comparison, investigation, experiment, candidate, and asset request is namespaced under `/api/projects/<project-id>/...` and confined to that project root.
 
 ## Project orientation API
 
@@ -44,7 +44,7 @@ The route-backed Catalog dialog follows an editor/RPG-Maker-style asset browser.
 
 ## Industrial analysis
 
-The route-backed Analysis dialog recompiles the selected run Blueprint, supports diagnostic filtering and focused diagnostic deep links, and shows:
+The route-backed Analysis dialog recompiles the selected run Blueprint, supports diagnostic filtering and focused diagnostic deep links, and shows an explicit unknown or incomplete banner when `/analysis/diagnostics/<id>` does not resolve. A truncated id, missing connection/hash tail, or stale hash keeps Analysis chrome and does not render a quiet unfocused overlay. It also shows:
 
 - target-rate Process/extraction/fleet plan plus rated and Scenario-integrated power/storage gaps;
 - finite deposits and depletion;
@@ -96,6 +96,8 @@ Inspectors are navigation and debugging surfaces only. They contain no Blueprint
 - Shared Investigation storage/currentness: `packages/inm-core/src/investigation.ts`
 - Immutable Run comparison and historical Workbench projection: `packages/inm-core/src/run-comparison.ts`, `packages/inm-core/src/workbench.ts`
 - Project/run data server: `packages/inm-studio/src/server.ts`
+- Route identity and Studio document-path predicate: `packages/inm-studio/src/routes.ts`
+- Analysis diagnostic deep-link resolution: `packages/inm-studio/src/analysis-diagnostic-focus.ts`
 - React/Three UI: `packages/inm-studio/src/main.tsx`
 - Investigation UI: `packages/inm-studio/src/investigation-workbench.tsx`
 - Factory presentation policy: `packages/inm-studio/src/factory-presentation.ts`
@@ -105,6 +107,7 @@ Inspectors are navigation and debugging surfaces only. They contain no Blueprint
 ## Verification
 
 ```bash
+bun test packages/inm-studio/src/routes.test.ts packages/inm-studio/src/analysis-diagnostic-focus.test.ts
 bun test packages/inm-studio
 bun run inm studio serve examples/ironworks --port 4178 --no-open
 ```
@@ -119,6 +122,8 @@ Run-comparison QA additionally opens the copied `100-simulate → 101-simulate` 
 - Add new industrial semantics to compiled/analysis data before rendering them.
 - Keep equipment profiles generic and asset-selected; never infer project appearance from an asset id.
 - Preserve stable project URLs and project-qualified asset requests.
+- Keep unknown project view/sub-routes inside Studio HTML; never serve a raw framework 404 for them.
+- Keep unresolved Analysis diagnostic ids visible as an explicit unknown or incomplete miss.
 - Test empty projects/runs and avoid writing a baseline on view.
 - Validate visual changes in an actual browser.
 

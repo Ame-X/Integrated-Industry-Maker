@@ -1275,6 +1275,7 @@ test("opening a project without runs does not write a Studio baseline", async ()
       "ironworks/runs", "ironworks/catalog", "ironworks/catalog/devices/smelter", "ironworks/analysis",
       "ironworks/designs",
       "ironworks/analysis/diagnostics/capacity.process%3Aprocess%3Asmelter",
+      "ironworks/nonexistent-tab",
     ]) {
       const routeResponse = await fetch(`http://localhost:${port}/${route}`);
       expect({ route, status: routeResponse.status, contentType: routeResponse.headers.get("content-type") }).toEqual({
