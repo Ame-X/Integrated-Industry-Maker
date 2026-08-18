@@ -66,6 +66,7 @@ import {
 import { StudioOperationRegistry } from "./operation-registry";
 import { completedProjectRefresh, projectRefreshProbePath } from "./evidence-watch";
 import { studioDocumentHtml } from "./studio-document";
+import { isStudioDocumentPath } from "./routes";
 import { studioWatchMessage } from "./watch-protocol";
 
 const { values, positionals } = parseArgs({
@@ -1228,8 +1229,7 @@ const server = Bun.serve({
         return new Response(Bun.file(realFilePath));
       }
 
-      if (url.pathname === "/" || /^\/[^/]+\/?$/.test(url.pathname)
-        || /^\/[^/]+\/(?:factory(?:\/(?:devices|connections)\/[^/]+)?|runs|catalog(?:\/(?:devices|resources|processes|routes)(?:\/[^/]+)?)?|analysis(?:\/diagnostics\/[^/]+)?|experiments(?:\/[^/]+(?:\/candidates\/[^/]+)?)?|designs(?:\/[^/]+(?:\/runs\/[^/]+)?)?|investigations(?:\/[^/]+)?)\/?$/.test(url.pathname)) {
+      if (isStudioDocumentPath(url.pathname)) {
         return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
       }
       return new Response("Not found", { status: 404 });

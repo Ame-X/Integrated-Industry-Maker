@@ -8,7 +8,8 @@ import * as THREE from "three";
 import "./styles.css";
 import { connectedSceneObjects, normalizeStudioSelection, selectStudioObject, type StudioSelection } from "./selection";
 import { factoryPresentation, type FactoryLabelDensity, type FactoryPresentation as FactoryPresentationPolicy, type FactoryPresentationRequest } from "./factory-presentation";
-import { analysisPath, catalogPath, designPath, experimentPath, factoryObjectPath, factoryRunId, investigationPath, overlayClosePath, projectLocation, projectPath, requiresFullProjectData, runComparisonIds, runComparisonPath, studioRoute, viewPath, type AssetKind, type StudioView } from "./routes";
+import { analysisPath, catalogPath, designPath, experimentPath, factoryObjectPath, factoryRunId, investigationPath, overlayClosePath, overlayReturnPath, projectLocation, projectPath, requiresFullProjectData, runComparisonIds, runComparisonPath, studioRoute, viewPath, type AssetKind, type StudioView } from "./routes";
+import { resolveAnalysisDiagnosticFocus, type AnalysisDiagnosticFocus } from "./analysis-diagnostic-focus";
 import { ExperimentWorkbench } from "./experiment-workbench";
 import { DesignWorkbench } from "./design-workbench";
 import { InvestigationWorkbench } from "./investigation-workbench";
@@ -1913,7 +1914,17 @@ function AssetBrowser({ data, initialKind = "devices", initialId, onNavigate, on
   </div>;
 }
 
-function AnalysisBrowser({ data, focusDiagnostic, onClose }: { data: StudioData; focusDiagnostic?: WorkbenchDiagnostic; onClose: () => void }) {
+function AnalysisBrowser({
+  data,
+  diagnosticFocus,
+  onClearFocus,
+  onClose,
+}: {
+  data: StudioData;
+  diagnosticFocus: AnalysisDiagnosticFocus<WorkbenchDiagnostic>;
+  onClearFocus: () => void;
+  onClose: () => void;
+}) {
   const analysis = data.analysis;
   const plan = data.capacityPlan;
   const [diagnosticQuery, setDiagnosticQuery] = useState("");
@@ -1928,7 +1939,7 @@ function AnalysisBrowser({ data, focusDiagnostic, onClose }: { data: StudioData;
     return () => window.removeEventListener("keydown", escape);
   }, [onClose]);
   return <div className="modal-backdrop" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}>
-    <section className={`analysis-browser ${focusDiagnostic ? "has-focus" : ""}`} role="dialog" aria-modal="true" aria-label="Industrial analysis">
+    <section className={`analysis-browser ${diagnosticFocus.kind !== "none" ? "has-focus" : ""}`} role="dialog" aria-modal="true" aria-label="Industrial analysis">
       <header className="analysis-header">
         <div><span className="eyebrow">COMPILED INDUSTRIAL MODEL</span><h2>{data.name}</h2><p>Nominal design envelope + measured selected-run flow</p></div>
         <div className="workbench-chrome">
@@ -1944,7 +1955,18 @@ function AnalysisBrowser({ data, focusDiagnostic, onClose }: { data: StudioData;
         <Metric label="POWER GRIDS" value={String(analysis.powerGrids.length)} />
         <Metric label="WARNINGS" value={String(warningCount)} />
       </div>
-      {focusDiagnostic && <div className={`analysis-focus ${focusDiagnostic.severity}`} data-diagnostic-id={focusDiagnostic.id}><span>{focusDiagnostic.severity.toUpperCase()}</span><div><code>{focusDiagnostic.code}</code><strong>{focusDiagnostic.message}</strong><small>{focusDiagnostic.evidence.source} · {focusDiagnostic.subjects.map((subject) => `${subject.kind}:${subject.id}`).join(" · ")}</small></div></div>}
+      {diagnosticFocus.kind === "found" && <div className={`analysis-focus ${diagnosticFocus.diagnostic.severity}`} data-diagnostic-id={diagnosticFocus.diagnostic.id} data-testid="analysis-diagnostic-focus"><span>{diagnosticFocus.diagnostic.severity.toUpperCase()}</span><div><code>{diagnosticFocus.diagnostic.code}</code><strong>{diagnosticFocus.diagnostic.message}</strong><small>{diagnosticFocus.diagnostic.evidence.source} · {diagnosticFocus.diagnostic.subjects.map((subject) => `${subject.kind}:${subject.id}`).join(" · ")}</small></div></div>}
+      {(diagnosticFocus.kind === "unknown" || diagnosticFocus.kind === "incomplete") && <div className="analysis-focus analysis-focus-missing" role="status" data-testid="unknown-diagnostic-notice">
+        <span>{diagnosticFocus.kind === "incomplete" ? "INCOMPLETE" : "UNKNOWN"}</span>
+        <div>
+          <code>{diagnosticFocus.requestedId}</code>
+          <strong>{diagnosticFocus.kind === "incomplete" ? "This diagnostic address is incomplete" : "This diagnostic is not in the current Analysis"}</strong>
+          <small>{diagnosticFocus.kind === "incomplete"
+            ? `The copied id is truncated or missing its connection/hash tail. ${diagnosticFocus.completions.length === 1 ? "One current diagnostic starts with this prefix." : `${diagnosticFocus.completions.length} current diagnostics start with this prefix.`}`
+            : "The copied id is unknown or stale. This overlay is not the requested target."}</small>
+        </div>
+        <button type="button" data-testid="unknown-diagnostic-open-list" onClick={onClearFocus}>Open Analysis list</button>
+      </div>}
       <div className="analysis-body">
         <section className="analysis-section logistics-analysis">
           <div className="analysis-section-title"><span>TARGET-RATE CAPACITY PLAN</span><b>{plan.ready ? "READY" : `${plan.gaps.length} GAPS`} · {plan.targetRatePerMinute.toFixed(2)} {plan.targetResource.toUpperCase()}/MIN</b></div>
@@ -2173,6 +2195,29 @@ function ProjectIdentityHeader({
       }} title={tab.label}>{tab.label}</a>)}
     </nav>
   </header>;
+}
+
+function UnknownViewCard({
+  projectId,
+  unrecognizedPath,
+  onBackToProject,
+  onBackToProjects,
+}: {
+  projectId: string;
+  unrecognizedPath: string;
+  onBackToProject: () => void;
+  onBackToProjects: () => void;
+}) {
+  return <div className="route-state error-state" data-testid="unknown-view-card">
+    <div className="route-mark">!</div>
+    <span>UNKNOWN VIEW</span>
+    <strong>/{projectId}/{unrecognizedPath}</strong>
+    <p>Studio has no project view at this address. This is not a missing project.</p>
+    <nav>
+      <button type="button" data-testid="unknown-view-back-project" onClick={onBackToProject}>Back to project</button>
+      <button type="button" data-testid="unknown-view-back-projects" onClick={onBackToProjects}>← PROJECTS</button>
+    </nav>
+  </div>;
 }
 
 function ProjectHeader({ indexName, data, overview, view, loading, selectedRun, onBack, onNavigate, onRefresh }: {
@@ -2743,6 +2788,7 @@ function App() {
   const [routeAssetKind, setRouteAssetKind] = useState<AssetKind | null>(initialRoute.assetKind);
   const [routeAssetId, setRouteAssetId] = useState<string | null>(initialRoute.assetId);
   const [routeDiagnostic, setRouteDiagnostic] = useState<string | null>(initialRoute.diagnosticId);
+  const [routeUnrecognizedPath, setRouteUnrecognizedPath] = useState<string | null>(initialRoute.unrecognizedPath);
   const [index, setIndex] = useState<ProjectIndex | null>(null);
   const [data, setData] = useState<StudioData | null>(null);
   const [experimentCatalog, setExperimentCatalog] = useState<{ projectId: string; experiments: BlueprintBenchmarkSummary[] } | null>(null);
@@ -2893,6 +2939,7 @@ function App() {
     setRouteAssetKind(null);
     setRouteAssetId(null);
     setRouteDiagnostic(null);
+    setRouteUnrecognizedPath(null);
     setSelection(null);
     setError(null);
     setRouteSurfaceError(null);
@@ -2927,7 +2974,7 @@ function App() {
     setRouteView(view); setRouteExperiment(view === "experiments" ? "" : null); setRouteCandidate(null);
     setRouteDesignProgram(view === "designs" ? "" : null); setRouteDesignRun(null);
     setRouteInvestigation(view === "investigations" ? "" : null);
-    setRouteAssetKind(null); setRouteAssetId(null); setRouteDiagnostic(null); setSelection(null);
+    setRouteAssetKind(null); setRouteAssetId(null); setRouteDiagnostic(null); setRouteUnrecognizedPath(null); setSelection(null);
     if (view === "runs") setRouteRunComparison({ fromRunId: null, toRunId: null });
   }, [routeProject, routeView, run]);
 
@@ -2954,7 +3001,7 @@ function App() {
     setRouteView(nextRoute.view); setRouteExperiment(nextRoute.experimentId); setRouteCandidate(nextRoute.candidateId);
     setRouteDesignProgram(nextRoute.designProgramId); setRouteDesignRun(nextRoute.designRunId);
     setRouteInvestigation(nextRoute.investigationId);
-    setRouteAssetKind(nextRoute.assetKind); setRouteAssetId(nextRoute.assetId); setRouteDiagnostic(nextRoute.diagnosticId); setSelection(nextRoute.selection);
+    setRouteAssetKind(nextRoute.assetKind); setRouteAssetId(nextRoute.assetId); setRouteDiagnostic(nextRoute.diagnosticId); setRouteUnrecognizedPath(nextRoute.unrecognizedPath); setSelection(nextRoute.selection);
     if (nextRoute.view === "factory") setRouteRun(factoryRunId(search));
     else if (nextRoute.view === "runs") setRouteRunComparison(runComparisonIds(search));
   }, [routeAssetKind, routeDesignProgram, routeDiagnostic, routeExperiment, routeInvestigation, routeProject, routeView]);
@@ -3066,7 +3113,7 @@ function App() {
     if (!routeProject) return;
     const state = routeView === "analysis" ? window.history.state : { inmOverlayFrom: projectLocation() };
     window.history.pushState(state, "", analysisPath(routeProject, diagnosticId));
-    setRouteView("analysis"); setRouteDiagnostic(diagnosticId);
+    setRouteView("analysis"); setRouteDiagnostic(diagnosticId); setRouteUnrecognizedPath(null);
   }, [routeProject, routeView]);
 
   const navigateFactoryObject = useCallback((next: StudioSelection | null) => {
@@ -3104,6 +3151,7 @@ function App() {
       setRouteAssetKind(nextRoute.assetKind);
       setRouteAssetId(nextRoute.assetId);
       setRouteDiagnostic(nextRoute.diagnosticId);
+      setRouteUnrecognizedPath(nextRoute.unrecognizedPath);
       setSelection(nextRoute.selection);
       setRouteRun(factoryRunId());
       if (nextRoute.view === "runs") setRouteRunComparison(runComparisonIds());
@@ -3112,7 +3160,7 @@ function App() {
     window.addEventListener("popstate", popstate);
     return () => window.removeEventListener("popstate", popstate);
   }, []);
-  const fullProjectSurface = requiresFullProjectData(routeView);
+  const fullProjectSurface = requiresFullProjectData(routeView, routeUnrecognizedPath);
   useEffect(() => {
     if (routeProject && fullProjectSurface) void loadProject(routeProject, routeRun);
   }, [routeProject, routeRun, fullProjectSurface, loadProject]);
@@ -3227,13 +3275,13 @@ function App() {
     const programs = designCatalog?.projectId === routeProject ? designCatalog.programs : data?.designPrograms;
     const design = routeDesignProgram && programs?.find((item) => item.id === routeDesignProgram);
     const projectName = data?.name ?? index?.projects.find((item) => item.id === routeProject)?.name;
-    const viewLabel = routeView === "overview" ? "" : `${routeView[0]!.toUpperCase()}${routeView.slice(1)} · `;
+    const viewLabel = routeUnrecognizedPath ? "Unknown view · " : routeView === "overview" ? "" : `${routeView[0]!.toUpperCase()}${routeView.slice(1)} · `;
     document.title = experiment && projectName
       ? `${routeCandidate ? `${routeCandidate} · ` : ""}${experiment.name} · ${projectName} · INM Studio`
       : design && projectName
         ? `${routeDesignRun ? `${routeDesignRun.slice(0, 8)} · ` : ""}${design.name} · ${projectName} · INM Studio`
         : projectName ? `${viewLabel}${projectName} · INM Studio` : index ? `${index.name} · INM Studio` : "INM Studio";
-  }, [data, designCatalog, experimentCatalog, index, routeCandidate, routeDesignProgram, routeDesignRun, routeExperiment, routeProject, routeView]);
+  }, [data, designCatalog, experimentCatalog, index, routeCandidate, routeDesignProgram, routeDesignRun, routeExperiment, routeProject, routeUnrecognizedPath, routeView]);
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -3269,6 +3317,14 @@ function App() {
     if (!index && !error) return <div className="loading">DISCOVERING PROJECTS…</div>;
     if (error && !index) return <div className="route-state error-state"><span>WORKSPACE ERROR</span><strong>{error}</strong><button onClick={() => window.location.reload()}>RETRY</button></div>;
     return <ProjectLauncher index={index!} />;
+  }
+  if (routeUnrecognizedPath) {
+    return <UnknownViewCard
+      projectId={routeProject}
+      unrecognizedPath={routeUnrecognizedPath}
+      onBackToProject={() => navigateProject(routeProject)}
+      onBackToProjects={() => navigateProject(null)}
+    />;
   }
   if (routeView === "experiments") {
     const experiments = experimentCatalog?.projectId === routeProject
@@ -3423,7 +3479,7 @@ function App() {
     onRun={openRun} onObjectiveTradeoff={navigateObjectiveTradeoff} onOperation={(operation, cli) => { void executeOperation(operation, cli); }} />;
 
   if (routeView !== "factory") {
-    const focusedDiagnostic = routeDiagnostic ? overview.diagnostics.find((diagnostic) => diagnostic.id === routeDiagnostic) : undefined;
+    const diagnosticFocus = resolveAnalysisDiagnosticFocus(routeDiagnostic, overview.diagnostics);
     return <main className={`project-shell ${loading ? "syncing" : ""}`}>
       {header}
       {unknownRunBanner}
@@ -3437,7 +3493,7 @@ function App() {
         onOpenFactory={openRun}
       /> : overviewContent}</div>
       {routeView === "catalog" && <AssetBrowser data={data} initialKind={routeAssetKind ?? "devices"} initialId={routeAssetId} onNavigate={navigateCatalog} onClose={closeRouteSurface} />}
-      {routeView === "analysis" && <AnalysisBrowser data={data} focusDiagnostic={focusedDiagnostic} onClose={closeRouteSurface} />}
+      {routeView === "analysis" && <AnalysisBrowser data={data} diagnosticFocus={diagnosticFocus} onClearFocus={() => navigateAnalysisDiagnostic(null)} onClose={closeRouteSurface} />}
       {operationStatus && !operationResult && <div className="modal-backdrop"><section className={`operation-progress ${operationError ? "failed" : ""}`} role="dialog" aria-modal="true" aria-label={`Operation progress: ${operationStatus.id}`}><span className="eyebrow">SHARED CORE OPERATION</span><h2>{operationError ? "OPERATION FAILED" : "OPERATION RUNNING"}</h2><strong>{operationStatus.id}</strong>{operationError ? <><p>{operationError}</p><button onClick={() => { setOperationStatus(null); setOperationError(null); }}>CLOSE</button></> : <><div className="loading-bar"><i /></div><code>{operationStatus.cli}</code></>}</section></div>}
       {operationStatus && operationResult && <OperationResultDialog result={operationResult} cli={operationStatus.cli} onClose={() => { setOperationStatus(null); setOperationResult(null); setOperationError(null); }} />}
     </main>;
