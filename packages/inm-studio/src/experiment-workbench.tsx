@@ -5,6 +5,7 @@ import type {
 import { CadenceControlEvidence } from "./cadence-control-evidence";
 import { ScoreBreakdownDetails } from "./score-breakdown";
 import { ObjectiveConstraintComparison } from "./objective-constraint-evidence";
+import { formatCount, formatMetric, formatMetricChange, formatOutcomeValue, formatPercent, formatSignedMetric } from "./metric-format";
 import { cancelStudioOperation, followStudioOperation, listStudioOperations, readStudioOperation, startStudioOperation } from "./studio-operation-client";
 import { isTerminalOperationExecution, type OperationExecutionSnapshot } from "@inm/core/operation-execution";
 
@@ -24,12 +25,10 @@ async function responseJson<T>(response: Response): Promise<T> {
   return value;
 }
 
-const signed = (value: number, digits = 3) => `${value >= 0 ? "+" : ""}${value.toFixed(digits)}`;
-const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
+const signed = (value: unknown, digits = 3) => formatSignedMetric(value, digits);
+const percent = (value: unknown) => formatPercent(value);
 const shortHash = (value: string) => value.slice(0, 12);
-const outcomeValue = (metric: string, value: number) => metric === "contractFulfillment" || metric === "firstPassYield"
-  ? percent(value)
-  : Number.isInteger(value) ? String(value) : value.toFixed(3);
+const outcomeValue = (metric: string, value: unknown) => formatOutcomeValue(metric, value);
 
 function PhysicalEconomicsEvidence({
   comparison,
@@ -364,7 +363,7 @@ export function ExperimentWorkbench({
           </section>
           <section className="experiment-gates" aria-label="Acceptance gates">
             <span><small>AGGREGATE DELTA</small><b>≥ {signed(selected.acceptance.minimumAggregateScoreDelta, 6)}</b></span>
-            <span><small>CASE REGRESSION</small><b>≤ {selected.acceptance.maximumCaseScoreRegression.toFixed(6)}</b></span>
+            <span><small>CASE REGRESSION</small><b>≤ {formatMetric(selected.acceptance.maximumCaseScoreRegression, 6)}</b></span>
             <span><small>CAPACITY</small><b>{selected.acceptance.requireCandidateCapacityReady ? "READY REQUIRED" : "OBSERVED"}</b></span>
             <span><small>FIXED CASES</small><b>{selected.cases.length}</b></span>
             <span><small>HARD OUTCOMES</small><b>{selected.acceptance.outcomeGuardrails?.length ?? 0} ABSOLUTE</b></span>
@@ -377,8 +376,8 @@ export function ExperimentWorkbench({
           {result && <div className="experiment-result" data-testid="experiment-result">
             <section className={`experiment-verdict ${result.verdict.toLowerCase()}`} aria-label={`Verdict ${result.verdict}`}>
               <div><small>{candidatePreview ? "LOCKED COMPLIANCE" : "VERDICT"}</small><strong>{result.verdict}</strong></div>
-              <span><small>LOCKED BASELINE</small><b>{result.baselineScore.toFixed(6)}</b></span><i>→</i>
-              <span><small>PROPOSED FACTORY</small><b>{result.candidateScore.toFixed(6)}</b></span>
+              <span><small>LOCKED BASELINE</small><b>{formatMetric(result.baselineScore, 6)}</b></span><i>→</i>
+              <span><small>PROPOSED FACTORY</small><b>{formatMetric(result.candidateScore, 6)}</b></span>
               <span className="experiment-delta"><small>LOCKED DELTA</small><b>{signed(result.scoreDelta, 6)}</b></span>
             </section>
             {candidatePreview && <section className="candidate-review" aria-label="Candidate application">
@@ -397,8 +396,8 @@ export function ExperimentWorkbench({
               </section> : <>
               <section className={`experiment-verdict ${candidatePreview.currentFactory.verdict.toLowerCase()}`}>
                 <div><small>INCREMENTAL EFFECT</small><strong>{candidatePreview.currentFactory.verdict}</strong></div>
-                <span><small>CURRENT FACTORY</small><b>{candidatePreview.currentFactory.currentScore.toFixed(6)}</b></span><i>→</i>
-                <span><small>PROPOSED FACTORY</small><b>{candidatePreview.currentFactory.proposedScore.toFixed(6)}</b></span>
+                <span><small>CURRENT FACTORY</small><b>{formatMetric(candidatePreview.currentFactory.currentScore, 6)}</b></span><i>→</i>
+                <span><small>PROPOSED FACTORY</small><b>{formatMetric(candidatePreview.currentFactory.proposedScore, 6)}</b></span>
                 <span className="experiment-delta"><small>CURRENT DELTA</small><b>{signed(candidatePreview.currentFactory.scoreDelta, 6)}</b></span>
               </section>
               {candidatePreview.currentFactory.physicalEconomics && <PhysicalEconomicsEvidence
@@ -411,11 +410,11 @@ export function ExperimentWorkbench({
               {candidatePreview.currentFactory.cases.map((item) => <article className="experiment-case-evidence" id={`candidate-current-case-${item.id}`} key={item.id}>
                 <div className="experiment-case-result" data-testid={`candidate-current-case-${item.id}`}>
                   <strong>{item.name}<code>{item.id} · seed {item.seed} · ×{item.weight}</code></strong>
-                  <span>{item.currentScore.toFixed(3)} → {item.proposedScore.toFixed(3)}</span>
+                  <span>{formatMetricChange(item.currentScore, item.proposedScore, 3)}</span>
                   <b className={item.scoreDelta >= 0 ? "positive" : "negative"}>{signed(item.scoreDelta)}</b>
                   <span>{item.proposedCapacityReady ? "READY" : `${item.proposedCapacityGaps.length} GAPS`}</span>
-                  <span>{item.currentMetrics.averageWipEquivalentUnits.toFixed(2)} → {item.proposedMetrics.averageWipEquivalentUnits.toFixed(2)}</span>
-                  <span>{item.currentMetrics.onTimeLots} → {item.proposedMetrics.onTimeLots}</span>
+                  <span>{formatMetricChange(item.currentMetrics?.averageWipEquivalentUnits, item.proposedMetrics?.averageWipEquivalentUnits)}</span>
+                  <span>{formatCount(item.currentMetrics?.onTimeLots)} → {formatCount(item.proposedMetrics?.onTimeLots)}</span>
                 </div>
                 <ScoreBreakdownDetails
                   baseline={item.currentMetrics.scoreBreakdown}
@@ -494,9 +493,9 @@ export function ExperimentWorkbench({
               <div className="experiment-case-head"><span>CASE</span><span>SCORE</span><span>DELTA</span><span>CAPACITY</span><span>THROUGHPUT</span><span>CONTRACTS</span></div>
               {result.cases.map((item) => <article className="experiment-case-evidence" id={`candidate-locked-case-${item.id}`} key={item.id}>
                 <div className="experiment-case-result" data-testid={`experiment-case-${item.id}`}>
-                  <strong>{item.name}<code>{item.id} · seed {item.seed} · ×{item.weight}</code></strong><span>{item.baselineScore.toFixed(3)} → {item.candidateScore.toFixed(3)}</span>
+                  <strong>{item.name}<code>{item.id} · seed {item.seed} · ×{item.weight}</code></strong><span>{formatMetricChange(item.baselineScore, item.candidateScore, 3)}</span>
                   <b className={item.scoreDelta >= 0 ? "positive" : "negative"}>{signed(item.scoreDelta)}</b><span>{item.candidateCapacityReady ? "READY" : `${item.candidateCapacityGaps.length} GAPS`}</span>
-                  <span>{item.baselineMetrics.throughputPerMinute.toFixed(2)} → {item.candidateMetrics.throughputPerMinute.toFixed(2)}</span><span>{percent(item.baselineMetrics.contractFulfillment)} → {percent(item.candidateMetrics.contractFulfillment)}</span>
+                  <span>{formatMetricChange(item.baselineMetrics?.throughputPerMinute, item.candidateMetrics?.throughputPerMinute)}</span><span>{percent(item.baselineMetrics?.contractFulfillment)} → {percent(item.candidateMetrics?.contractFulfillment)}</span>
                 </div>
                 <ScoreBreakdownDetails
                   baseline={item.baselineMetrics.scoreBreakdown}
