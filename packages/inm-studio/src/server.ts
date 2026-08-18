@@ -65,6 +65,7 @@ import {
 } from "@inm/core";
 import { StudioOperationRegistry } from "./operation-registry";
 import { completedProjectRefresh, projectRefreshProbePath } from "./evidence-watch";
+import { projectIndexRunCount } from "./project-index";
 import { studioWatchMessage } from "./watch-protocol";
 
 const { values, positionals } = parseArgs({
@@ -239,7 +240,6 @@ async function loadProjectIndex() {
       countProcessFiles(summary.path),
       listRuns(summary.path),
     ]);
-    const runs = allRuns.filter((run) => run.manifest.engineVersion === ENGINE_VERSION && run.manifest.selection.blueprint);
     return {
       id: summary.id,
       name: summary.name,
@@ -250,7 +250,7 @@ async function loadProjectIndex() {
       deviceInstances: blueprint.devices.length,
       connections: blueprint.connections.length,
       logisticsNetworks: blueprint.logisticsNetworks.length,
-      runs: runs.length,
+      runs: projectIndexRunCount(allRuns),
       regions: world.regions.length,
       resourceNodes: world.resourceNodes.length,
     };
