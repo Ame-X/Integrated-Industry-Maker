@@ -8,6 +8,7 @@ import type {
   InvestigationEvidenceAnchor,
   ProductionPlan,
 } from "@inm/core";
+import { InvestigationCreateForm } from "./investigation-create";
 import {
   investigationCandidateCycleSurface,
   investigationNextActionCtas,
@@ -641,7 +642,10 @@ export function InvestigationWorkbench({
       <button className="investigation-close" onClick={onClose} aria-label="Close investigations">←</button>
       <div><span className="eyebrow">PROJECT-LOCAL REASONING</span><h1>Industrial Investigations</h1><code>{projectId}</code></div>
       <div className="investigation-authority"><i /><span>HUMAN / AGENT</span><b>APPEND-ONLY</b></div>
-      <button className="investigation-new" onClick={() => setCreateOpen((value) => !value)}>
+      <button className="investigation-new" onClick={() => {
+        setCreateOpen((value) => !value);
+        setError(null);
+      }}>
         {createOpen ? "CANCEL" : "+ NEW INVESTIGATION"}
       </button>
     </header>
@@ -664,13 +668,12 @@ export function InvestigationWorkbench({
     </aside>
 
     <div className="investigation-main">
-      {createOpen && <form className="investigation-create" onSubmit={(event) => { void create(event); }}>
-        <div><span className="eyebrow">FREEZE CURRENT EVIDENCE</span><h2>Open an industrial question</h2><p>The current compatible operating Run, leading diagnostic, and verified commissioned Design lineage become immutable anchors.</p></div>
-        <label>ID<input name="id" required pattern="[a-z0-9][a-z0-9-]*" placeholder="inspection-starvation-next-step" /></label>
-        <label>NAME<input name="name" required placeholder="Inspection starvation next step" /></label>
-        <label className="wide">QUESTION<textarea name="question" required placeholder="Which physically distinct intervention should we test next?" /></label>
-        <button disabled={loading} type="submit">{loading ? "FREEZING…" : "CREATE FROM CURRENT EVIDENCE"}</button>
-      </form>}
+      {createOpen && <InvestigationCreateForm
+        error={error}
+        loading={loading}
+        existingIds={(summaries ?? []).map((item) => item.id)}
+        onSubmit={(event) => { void create(event); }}
+      />}
 
       {!createOpen && !selectedId && <div className="investigation-welcome">
         <span className="investigation-mark">∴</span>
