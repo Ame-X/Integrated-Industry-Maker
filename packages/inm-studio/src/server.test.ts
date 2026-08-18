@@ -1285,6 +1285,11 @@ test("opening a project without runs does not write a Studio baseline", async ()
     const candidatesResponse = await fetch(`http://localhost:${port}/api/projects/ironworks/experiments/power-priority/candidates`);
     expect(candidatesResponse.status).toBe(200);
     expect((await candidatesResponse.json() as { candidates: Array<{ id: string }> }).candidates.map((item) => item.id)).toEqual(["protect-critical-line"]);
+    const projectCandidatesResponse = await fetch(`http://localhost:${port}/api/projects/ironworks/candidates`);
+    expect(projectCandidatesResponse.status).toBe(200);
+    const projectCandidateIds = (await projectCandidatesResponse.json() as { candidates: Array<{ id: string }> }).candidates.map((item) => item.id);
+    expect(projectCandidateIds).toContain("protect-critical-line");
+    expect(projectCandidateIds).not.toContain("does-not-exist-xyz");
     const proposedReview = await fetch(`http://localhost:${port}/api/projects/ironworks/experiments/power-priority/candidates/protect-critical-line/review`);
     expect(await proposedReview.json()).toEqual({
       state: "proposed",

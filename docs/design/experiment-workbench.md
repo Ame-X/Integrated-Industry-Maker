@@ -34,7 +34,9 @@ Studio exposes project-qualified endpoints:
 
 ```text
 GET  /api/projects/<project>/experiments
+GET  /api/projects/<project>/candidates
 POST /api/projects/<project>/experiments/<benchmark>/run
+GET  /api/projects/<project>/experiments/<benchmark>/candidates
 GET  /api/projects/<project>/experiments/<benchmark>/candidates/<candidate>/review
 POST /api/projects/<project>/experiments/<benchmark>/candidates/<candidate>/{preview,apply}
 ```
