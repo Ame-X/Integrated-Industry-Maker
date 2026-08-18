@@ -1228,12 +1228,13 @@ aside { overflow-y: auto; padding: 14px; background: #071014bb; }
   .experiment-case-contract > :nth-child(n+4), .experiment-case-head > :nth-child(n+4), .experiment-case-result > :nth-child(n+4) { display: none; }
   .score-breakdown-head, .score-breakdown-body > div,
   .objective-constraint-head, .objective-constraint-body > div { grid-template-columns: minmax(115px, 1.2fr) repeat(3, minmax(68px, .7fr)); gap: 6px; padding-inline: 9px; }
-  .design-workbench { height: 100%; border: 0; border-radius: 0; grid-template: 74px 150px minmax(0, 1fr) / 1fr; }
+  .design-workbench { height: 100%; border: 0; border-radius: 0; grid-template: 74px minmax(220px, 48vh) minmax(0, 1fr) / 1fr; }
   .design-header { grid-column: 1; padding: 0 14px; }
   .design-header p { display: none; }
-  .design-program-list { display: flex; gap: 6px; overflow-x: auto; border-right: 0; border-bottom: 1px solid #23403d; }
-  .design-list-title { display: none; }
-  .design-program-list > button { min-width: 220px; margin: 0; }
+  .design-program-list { display: flex; flex-direction: column; gap: 6px; overflow-x: hidden; overflow-y: auto; border-right: 0; border-bottom: 1px solid #23403d; }
+  .design-list-title { display: flex; flex: 0 0 auto; }
+  .design-program-list > button { min-width: 0; width: calc(100% - 12px); margin: 0 6px; flex: 0 0 auto; }
+  .design-program-list strong { white-space: normal; }
   .design-body { padding: 13px 10px 30px; }
   .design-contract { grid-template-columns: 1fr; }
   .design-run-control { grid-column: auto; }
@@ -1472,14 +1473,15 @@ aside { overflow-y: auto; padding: 14px; background: #071014bb; }
 .investigation-entry-form > button { width: calc(100% - 28px); margin: 0 14px; }
 
 @media (max-width: 700px) {
-  .investigation-workbench { height: 100%; border: 0; border-radius: 0; grid-template: 92px 150px minmax(0, 1fr) / 1fr; }
+  .investigation-workbench { height: 100%; border: 0; border-radius: 0; grid-template: 92px minmax(220px, 48vh) minmax(0, 1fr) / 1fr; }
   .investigation-header { grid-column: 1; grid-template-columns: auto minmax(0, 1fr) auto; padding: 0 10px; }
   .investigation-header h1 { font-size: 15px; }
   .investigation-authority { display: none; }
   .investigation-new { padding-inline: 8px; font-size: 7px; }
-  .investigation-list { display: flex; gap: 5px; overflow-x: auto; border-right: 0; border-bottom: 1px solid #294438; }
-  .investigation-list-title { display: none; }
-  .investigation-list > button { min-width: 220px; }
+  .investigation-list { display: flex; flex-direction: column; gap: 5px; overflow-x: hidden; overflow-y: auto; border-right: 0; border-bottom: 1px solid #294438; padding: 8px 9px 12px; }
+  .investigation-list-title { display: flex; flex: 0 0 auto; }
+  .investigation-list > button { min-width: 0; width: 100%; flex: 0 0 auto; }
+  .investigation-list > button strong { white-space: normal; overflow: visible; text-overflow: unset; }
   .investigation-main { padding: 12px 9px 36px; }
   .investigation-create, .investigation-brief, .investigation-entry-grid, .investigation-return-context, .production-plan-meta, .production-plan-schedules, .production-plan-session.ready { grid-template-columns: 1fr; }
   .investigation-next-action { grid-template-columns: 1fr; }

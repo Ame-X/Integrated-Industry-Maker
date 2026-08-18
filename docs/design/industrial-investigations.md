@@ -115,7 +115,7 @@ The handoff also carries one `candidateCycle` projection for the newest Blueprin
 
 ## Human and Agent surfaces
 
-`inm investigate` and Studio project the same Core inspection result. Both show the question, pinned target, currentness of every manifest or introduced anchor, ordered reasoning entries, phase, source entry/hash, cited evidence ids, required authorship fields, and exact existing routes/argv for referenced evidence.
+`inm investigate` and Studio project the same Core inspection result. Both show the question, pinned target, currentness of every manifest or introduced anchor, ordered reasoning entries, phase, source entry/hash, cited evidence ids, required authorship fields, and exact existing routes/argv for referenced evidence. Studio's OPEN QUESTIONS rail names the exact question count and, at a 390-wide viewport, stacks every remaining question in the list chrome rather than hiding it in an unmarked horizontal strip.
 
 CLI is the primary structured surface for text-only Agents. Studio is the primary spatial surface for humans and browser-capable Agents. Studio may provide forms for explicit entry and Production Plan creation, but it cannot manufacture an observation, hypothesis, schedule change, or decision on the user's behalf.
 

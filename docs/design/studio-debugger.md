@@ -34,7 +34,7 @@ The workbench lists project-local locked Benchmarks and Candidate Change Sets, d
 
 ## Investigation workbench
 
-`/<project>/investigations` lists compact project-local inquiries; `/<project>/investigations/<id>` reopens one exact [[docs/design/industrial-investigations]] chain without loading dense Factory replay data. The workbench shows the question and selection, manifest identity, current Core handoff, current/historical/missing/invalid evidence anchors, exact CLI and Studio evidence navigation, immutable observation/hypothesis/decision entries, and explicit create/append forms.
+`/<project>/investigations` lists compact project-local inquiries; `/<project>/investigations/<id>` reopens one exact [[docs/design/industrial-investigations]] chain without loading dense Factory replay data. The OPEN QUESTIONS rail names the exact question count (`12 questions`) and, below 700 px, stacks every row so a 390-wide viewport can open any Investigation from the list chrome. It must not hide remaining questions in an unmarked horizontal strip. The workbench shows the question and selection, manifest identity, current Core handoff, current/historical/missing/invalid evidence anchors, exact CLI and Studio evidence navigation, immutable observation/hypothesis/decision entries, and explicit create/append forms.
 
 Creating freezes current compatible evidence. Appending requires a chosen human/Agent author and kind; hypothesis and decision fields enforce their additional expected-effect or disposition boundary. The form may name one reviewed Candidate plus a new evidence-anchor id, capture the current factory observation, or capture the exact Run pair supplied by the comparison route; those modes are mutually exclusive and only an observation may introduce operating evidence. Core resolves the Candidate receipt or Run identities, comparison hash, TO context, and diagnostic, and the introducing entry may cite the new anchor immediately. The server delegates every write and currentness check to Core, then returns the complete shared inspection projection. Opening, reloading, selecting, or following an evidence link never manufactures prose or edits industrial state.
 
@@ -101,11 +101,13 @@ Inspectors are navigation and debugging surfaces only. They contain no Blueprint
 - Factory presentation policy: `packages/inm-studio/src/factory-presentation.ts`
 - Project-scoped selection state: `packages/inm-studio/src/selection.ts`
 - Styling: `packages/inm-studio/src/styles.css`
+- Investigation and Design list chrome: `packages/inm-studio/src/workbench-list-chrome.ts`
 
 ## Verification
 
 ```bash
 bun test packages/inm-studio
+bun test packages/inm-studio/src/workbench-list-layout.test.ts
 bun run inm studio serve examples/ironworks --port 4178 --no-open
 ```
 
@@ -121,6 +123,7 @@ Run-comparison QA additionally opens the copied `100-simulate → 101-simulate` 
 - Preserve stable project URLs and project-qualified asset requests.
 - Test empty projects/runs and avoid writing a baseline on view.
 - Validate visual changes in an actual browser.
+- Keep Investigation and Design workbench lists fully reachable at 390 px; do not hide remaining items in an unmarked carousel.
 
 ## Known next gaps
 

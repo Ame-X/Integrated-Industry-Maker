@@ -12,6 +12,7 @@ import {
   followStudioOperation,
   startStudioOperation,
 } from "./studio-operation-client";
+import { investigationQuestionCountLabel } from "./workbench-list-chrome";
 
 class InvestigationResponseError extends Error {
   constructor(public readonly code: string | null, detail: string) {
@@ -635,8 +636,8 @@ export function InvestigationWorkbench({
       </button>
     </header>
 
-    <aside className="investigation-list">
-      <div className="investigation-list-title"><span>OPEN QUESTIONS</span><b>{summaries?.length ?? "—"}</b></div>
+    <aside className="investigation-list" aria-label={`Open questions · ${investigationQuestionCountLabel(summaries?.length)}`}>
+      <div className="investigation-list-title"><span>OPEN QUESTIONS</span><b>{investigationQuestionCountLabel(summaries?.length)}</b></div>
       {summaries?.map((item) => <button
         key={item.id}
         className={selectedId === item.id ? "active" : ""}
