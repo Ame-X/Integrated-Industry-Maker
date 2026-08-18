@@ -9,6 +9,10 @@ import type {
   ProductionPlan,
 } from "@inm/core";
 import {
+  investigationCandidateCycleSurface,
+  investigationNextActionCtas,
+} from "./investigation-next-action";
+import {
   followStudioOperation,
   startStudioOperation,
 } from "./studio-operation-client";
@@ -61,7 +65,7 @@ interface ProductionPlanRevisionDraft {
   productionPlan: ProductionPlan;
 }
 
-function CandidateCycleSession({
+export function CandidateCycleSession({
   projectId,
   inspection,
   onRefresh,
@@ -155,6 +159,7 @@ function CandidateCycleSession({
   };
 
   if (!cycle) return null;
+  const cycleSurface = investigationCandidateCycleSurface(inspection.handoff.phase, cycle.state);
   return <section className={`candidate-cycle-session ${cycle.state}`} id="candidate-session" data-testid="candidate-cycle-session">
     <header><span>BLUEPRINT CANDIDATE CYCLE</span><b>{cycle.state.replaceAll("-", " ").toUpperCase()}</b></header>
     <div className="candidate-cycle-source">
@@ -171,7 +176,7 @@ function CandidateCycleSession({
         {candidate.error && <p role="alert">{candidate.error.code} · {candidate.error.message}</p>}
       </article>)}
     </div>}
-    {inspection.handoff.phase === "author-candidate" && <form className="candidate-authoring-form" onSubmit={(event) => { void createCandidate(event); }}>
+    {cycleSurface === "author-form" && <form className="candidate-authoring-form" onSubmit={(event) => { void createCandidate(event); }}>
       <p>Author the smallest explicit Blueprint patch that tests this hypothesis. INM derives source and base hashes; it does not generate the intervention.</p>
       <div>
         <label>CANDIDATE ID<input required pattern="[a-z0-9][a-z0-9-]*" value={candidateId} onChange={(event) => setCandidateId(event.target.value)} placeholder="bounded-industrial-change" /></label>
@@ -190,19 +195,17 @@ function CandidateCycleSession({
       {error && <div className="investigation-error" role="alert">{error}</div>}
       <button disabled={working || !benchmark} type="submit">{working ? "VERIFYING…" : "CREATE EXACT CANDIDATE"}</button>
     </form>}
-    {inspection.handoff.phase === "simulate-candidate" && active && <div className="candidate-cycle-action">
+    {cycleSurface === "trial-action" && active && <div className="candidate-cycle-action">
       <p>The immutable review is current. Run this exact proposed Blueprint under its source operating selection without applying it.</p>
       {error && <div className="investigation-error" role="alert">{error}</div>}
       <button disabled={working} onClick={() => { void runTrial(); }}>{working ? "RUNNING TRIAL…" : "RUN CANDIDATE TRIAL"}</button>
     </div>}
-    {inspection.handoff.phase !== "author-candidate"
-      && inspection.handoff.phase !== "simulate-candidate"
-      && cycle.state !== "completed"
-      && <div className="candidate-cycle-action">
-        <p>{inspection.handoff.nextAction.reason}</p>
-        <a href={inspection.handoff.nextAction.studioRoute}>{inspection.handoff.nextAction.actionLabel} →</a>
-      </div>}
-    {cycle.state === "completed" && active?.disposition && <div className="candidate-cycle-complete">
+    {cycleSurface === "cross-reference" && <div className="candidate-cycle-reference" data-testid="candidate-cycle-cross-reference">
+      <small>CURRENT NEXT ACTION · DESIGN SESSION</small>
+      <strong>{inspection.handoff.nextAction.title}</strong>
+      <p>This cycle does not open a second move. The Design Session above is the one current next action.</p>
+    </div>}
+    {cycleSurface === "completed" && active?.disposition && <div className="candidate-cycle-complete">
       <strong>{active.disposition.disposition.toUpperCase()} · ENTRY {String(active.disposition.sequence).padStart(4, "0")}</strong>
       <p>This exact Candidate branch is retained as accumulated evidence. Reopening the Investigation will not recreate, re-review, or silently apply it.</p>
       <code>{active.disposition.entryHash}</code>
@@ -625,6 +628,14 @@ export function InvestigationWorkbench({
     }
   };
 
+  const primaryNextAction = inspection
+    ? investigationNextActionCtas({
+      phase: inspection.handoff.phase,
+      cycleState: inspection.handoff.candidateCycle?.state ?? null,
+      nextAction: inspection.handoff.nextAction,
+    })[0]
+    : null;
+
   return <div className="modal-backdrop investigation-backdrop" role="presentation"><section className="investigation-workbench" role="dialog" aria-modal="true" aria-label="Industrial investigation workbench" data-testid="investigation-workbench">
     <header className="investigation-header">
       <button className="investigation-close" onClick={onClose} aria-label="Close investigations">←</button>
@@ -685,7 +696,7 @@ export function InvestigationWorkbench({
           </dl>
         </section>
 
-        <section className="investigation-next-action">
+        <section className="investigation-next-action" data-testid="investigation-next-action">
           <div>
             <span className="eyebrow">DESIGN SESSION · {inspection.handoff.phase.replaceAll("-", " ").toUpperCase()}</span>
             <h3>{inspection.handoff.nextAction.title}</h3>
@@ -698,7 +709,7 @@ export function InvestigationWorkbench({
             </small>}
           </div>
           <div>
-            <a href={inspection.handoff.nextAction.studioRoute}>{inspection.handoff.nextAction.actionLabel} →</a>
+            <a href={primaryNextAction!.href}>{primaryNextAction!.label}</a>
             <code>{inspection.handoff.nextAction.argv.join(" ")}</code>
             {inspection.handoff.authorship && <small>
               REQUIRED · {inspection.handoff.authorship.requiredFields.join(" · ")}
