@@ -7,6 +7,7 @@ import { ScoreBreakdownDetails } from "./score-breakdown";
 import { ObjectiveConstraintComparison } from "./objective-constraint-evidence";
 import { cancelStudioOperation, followStudioOperation, listStudioOperations, readStudioOperation, startStudioOperation } from "./studio-operation-client";
 import { isTerminalOperationExecution, type OperationExecutionSnapshot } from "@inm/core/operation-execution";
+import { experimentProposalCountLabel } from "./experiment-proposal-chrome";
 
 interface BenchmarkResponse extends BlueprintBenchmarkResult { command: "benchmark"; baselineCache: { hits: number; misses: number } }
 interface CandidatePreviewResponse extends CandidateChangeSetPreview { command: "candidate"; action: "preview"; decisionState?: CandidateDecisionState }
@@ -306,8 +307,8 @@ export function ExperimentWorkbench({
             {!isTerminalOperationExecution(activeOperation.status) && <button onClick={() => void cancelRun()} disabled={activeOperation.cancelRequestedAt !== null} data-testid="cancel-experiment">{activeOperation.cancelRequestedAt ? "CANCELLING…" : "CANCEL"}</button>}
           </section>}
           <section className="candidate-selector" aria-label="Candidate change sets">
-            <div className="experiment-section-title"><span>REVIEW TARGET</span><b>{candidates.length} PROJECT-LOCAL PROPOSALS</b></div>
-            <div className="candidate-tabs">
+            <div className="experiment-section-title"><span>REVIEW TARGET</span><b data-testid="experiment-proposal-count">{experimentProposalCountLabel(candidates.length)}</b></div>
+            <div className="candidate-tabs" data-testid="candidate-tabs" aria-label={experimentProposalCountLabel(candidates.length)}>
               <button className={!selectedCandidateId ? "selected" : ""} onClick={() => onSelectCandidate(null)}>CURRENT CANDIDATE FILE</button>
               {candidates.map((candidate) => <button className={candidate.id === selectedCandidateId ? "selected" : ""} key={candidate.id} data-testid={`candidate-${candidate.id}`} onClick={() => onSelectCandidate(candidate.id)}>{candidate.name}<code>{candidate.id}</code></button>)}
             </div>

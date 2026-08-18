@@ -699,9 +699,9 @@ aside { overflow-y: auto; padding: 14px; background: #071014bb; }
 .experiment-live-progress progress { grid-column: 1 / -1; width: 100%; accent-color: #45dfc1; }
 .experiment-live-progress button { padding: 9px 12px; color: #e5aa98; border-color: #643f36; background: #241713; }
 .candidate-selector, .candidate-review, .candidate-patch { overflow: hidden; margin-top: 11px; border: 1px solid #1b414d; border-radius: 7px; background: #07151a; }
-.candidate-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 9px 10px; }
-.candidate-tabs button { min-width: max-content; padding: 8px 10px; color: #6b8992; border-color: #1a3842; background: #091a20; font: 8px var(--mono); }
-.candidate-tabs button code { display: block; margin-top: 4px; color: #4c7884; font-size: 7px; }
+.candidate-tabs { display: flex; flex-wrap: wrap; gap: 6px; overflow-x: hidden; padding: 9px 10px; }
+.candidate-tabs button { min-width: 0; max-width: 100%; flex: 1 1 168px; padding: 8px 10px; color: #6b8992; border-color: #1a3842; background: #091a20; font: 8px var(--mono); white-space: normal; }
+.candidate-tabs button code { display: block; margin-top: 4px; overflow-wrap: anywhere; color: #4c7884; font-size: 7px; }
 .candidate-tabs button.selected { color: #d4eef5; border-color: #4aa9c1; background: #10303a; box-shadow: inset 0 -2px #61cee9; }
 .candidate-hypothesis { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 11px 12px; border-top: 1px solid #17343d; color: #9fb8bf; font: 9px var(--mono); line-height: 1.45; }
 .candidate-hypothesis small { display: block; margin-bottom: 5px; color: #4f7782; font-size: 6px; letter-spacing: .11em; }
@@ -1216,6 +1216,8 @@ aside { overflow-y: auto; padding: 14px; background: #071014bb; }
   .experiment-list-title { display: none; }
   .experiment-list button { min-width: 220px; margin: 0; }
   .experiment-contract { grid-template-columns: 1fr; }
+  .candidate-tabs { display: flex; flex-direction: column; flex-wrap: nowrap; overflow-x: hidden; overflow-y: visible; }
+  .candidate-tabs button { min-width: 0; width: 100%; flex: 0 0 auto; white-space: normal; }
   .candidate-hypothesis { grid-template-columns: 1fr; }
   .candidate-source { grid-template-columns: 1fr; }
   .candidate-source b { text-align: left; }
