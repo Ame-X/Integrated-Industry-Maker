@@ -26,6 +26,7 @@ There are no paused plans.
 
 | Plan | Outcome | Updated |
 | --- | --- | --- |
+| [[plans/studio-design-authority-overflow-1280-header]] | Keep Design authority copy and the 1280 Factory header from colliding. | 2026-08-18 |
 | [[plans/studio-unknown-route-honest-diagnostic]] | Keep unknown project views inside Studio and make unresolved Analysis diagnostic deep-links an explicit miss. | 2026-08-18 |
 | [[plans/studio-unknown-run-honest-compare]] | Keep the project shell on unknown run identity, and make Runs compare delta/COMPARE/rejection copy honest. | 2026-08-18 |
 | [[plans/studio-first-paint-glossary]] | Cold Studio deep-links paint chrome plus loading, and Overview/Design industrial terms become readable. | 2026-08-18 |

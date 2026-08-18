@@ -2249,14 +2249,14 @@ function ProjectHeader({ indexName, data, overview, view, loading, selectedRun, 
         : target === "experiments" ? experimentPath(data.projectId)
           : target === "factory" ? factoryObjectPath(data.projectId, null, selectedRun)
             : viewPath(data.projectId, "runs");
-  return <header className="project-header">
+  return <header className="project-header" data-testid="project-header">
     <div className="header-project">
       <a className="back-button" href="/" onClick={(event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault(); onBack();
-      }} aria-label="Back to projects" title="Back to projects">← Projects</a>
+      }} aria-label="Back to projects" title="Back to projects">←</a>
       <div className="mark">INM</div>
-      <div><div className="breadcrumb"><span>{indexName}</span><b>/</b><code>{data.projectId}</code></div><h1>{data.name}</h1></div>
+      <div><div className="breadcrumb"><span>{indexName}</span><b>/</b><code>{data.projectId}</code></div><h1 title={data.name}>{data.name}</h1></div>
     </div>
     <nav className="project-nav" aria-label="Project workbench">
       {tabs.map((tab) => <a href={destination(tab.view)} key={tab.view} data-testid={`view-${tab.view}`} aria-current={view === tab.view ? "page" : undefined} className={view === tab.view ? "active" : ""} onClick={(event) => {
@@ -2266,7 +2266,7 @@ function ProjectHeader({ indexName, data, overview, view, loading, selectedRun, 
     </nav>
     <div className="header-tools compact-tools">
       <span className="project-local" title="This Studio session is bound to one self-contained project"><i /> PROJECT LOCAL</span>
-      <span className="hash" title="Selected Blueprint hash">BP {(view === "factory" ? data.blueprintHash : overview.hashes.blueprintHash).slice(0, 10)}</span>
+      <span className="hash" title={`Selected Blueprint hash BP ${(view === "factory" ? data.blueprintHash : overview.hashes.blueprintHash).slice(0, 10)}`}>BP {(view === "factory" ? data.blueprintHash : overview.hashes.blueprintHash).slice(0, 10)}</span>
       <button type="button" onClick={onRefresh} title={loading ? "Refreshing project evidence" : "Refresh project evidence"}>{loading ? "SYNCING" : "REFRESH"}</button>
     </div>
   </header>;
