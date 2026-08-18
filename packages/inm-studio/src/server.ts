@@ -1144,6 +1144,13 @@ const server = Bun.serve({
         return Response.json(started, { status: started.reused ? 200 : 202 });
       }
 
+      const projectCandidatesMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/candidates$/);
+      if (projectCandidatesMatch) {
+        if (request.method !== "GET") return Response.json({ code: "studio.method-not-allowed", error: "Method not allowed" }, { status: 405 });
+        const projectDir = await projectDirectory(decoded(projectCandidatesMatch[1]!));
+        return Response.json({ candidates: await listCandidateChangeSets(projectDir) });
+      }
+
       const experimentCandidatesMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/experiments\/([^/]+)\/candidates$/);
       if (experimentCandidatesMatch) {
         if (request.method !== "GET") return Response.json({ code: "studio.method-not-allowed", error: "Method not allowed" }, { status: 405 });

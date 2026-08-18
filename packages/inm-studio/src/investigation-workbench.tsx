@@ -20,6 +20,11 @@ import {
 import { listedProjectIdentity, UnknownInvestigationIdentity } from "./unknown-identity";
 import { InvestigationListItem } from "./investigation-list";
 import { investigationQuestionCountLabel } from "./workbench-list-chrome";
+import {
+  investigationCandidateReturnPrefill,
+  recordedReviewCandidateIds,
+  resolveInvestigationCandidateReturn,
+} from "./investigation-candidate-return";
 
 class InvestigationResponseError extends Error {
   constructor(public readonly code: string | null, detail: string) {
@@ -435,13 +440,17 @@ export function InvestigationWorkbench({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [entryKind, setEntryKind] = useState<IndustrialInvestigationEntry["kind"]>(
-    returnCandidateId ? "decision" : "observation",
-  );
-  const returnAlreadyRecorded = Boolean(returnCandidateId && inspection?.anchors.some(({ anchor }) =>
-    anchor.kind === "candidate-review" && anchor.candidateId === returnCandidateId));
-  const prefillCandidateId = returnAlreadyRecorded ? null : returnCandidateId;
-  const suggestedAnchorId = prefillCandidateId ? `${prefillCandidateId}-review` : "";
+  const [entryKind, setEntryKind] = useState<IndustrialInvestigationEntry["kind"]>("observation");
+  const [knownCandidateIds, setKnownCandidateIds] = useState<string[] | null>(null);
+  const candidateReturn = resolveInvestigationCandidateReturn({
+    candidateId: returnCandidateId,
+    inspectionLoaded: Boolean(inspection),
+    recordedReviewCandidateIds: inspection ? recordedReviewCandidateIds(inspection.anchors) : [],
+    knownCandidateIds,
+  });
+  const returnAlreadyRecorded = candidateReturn.status === "already-recorded";
+  const prefillCandidateId = investigationCandidateReturnPrefill(candidateReturn).candidateId;
+  const suggestedAnchorId = investigationCandidateReturnPrefill(candidateReturn).anchorId;
   const comparisonAlreadyRecorded = Boolean(returnedComparison && inspection?.anchors.some(({ anchor }) =>
     anchor.kind === "run-comparison"
     && anchor.from.runId === returnedComparison.fromRunId
@@ -452,9 +461,28 @@ export function InvestigationWorkbench({
     : "";
 
   useEffect(() => {
+    if (!returnCandidateId) {
+      setKnownCandidateIds(null);
+      return;
+    }
+    let active = true;
+    void fetch(`/api/projects/${encodeURIComponent(projectId)}/candidates`)
+      .then((response) => responseJson<{ candidates: Array<{ id: string }> }>(response))
+      .then((value) => {
+        if (active) setKnownCandidateIds(value.candidates.map((item) => item.id));
+      })
+      .catch(() => {
+        if (active) setKnownCandidateIds([]);
+      });
+    return () => { active = false; };
+  }, [projectId, refreshRevision, returnCandidateId]);
+
+  useEffect(() => {
     if (prefillCandidateId) setEntryKind("decision");
-    else if (returnAlreadyRecorded || returnedComparison) setEntryKind("observation");
-  }, [prefillCandidateId, returnAlreadyRecorded, comparisonFromRunId, comparisonToRunId]);
+    else if (returnAlreadyRecorded || candidateReturn.status === "unknown" || returnedComparison) {
+      setEntryKind("observation");
+    }
+  }, [candidateReturn.status, prefillCandidateId, returnAlreadyRecorded, comparisonFromRunId, comparisonToRunId]);
 
   useEffect(() => {
     if (prefillCandidateId || returnedComparison || !inspection) return;
@@ -765,11 +793,23 @@ export function InvestigationWorkbench({
           </li>)}</ol> : <div className="investigation-empty-log">No reasoning entry yet. Begin with a visible or measured observation.</div>}
         </section>
 
-        {returnCandidateId && <section className="investigation-return-context" data-testid="investigation-return-context">
-          <div><span className="eyebrow">{returnAlreadyRecorded ? "REVIEW ALREADY RECORDED" : "REVIEW RETURNED · EXPLICIT DECISION REQUIRED"}</span><strong>{returnCandidateId}</strong></div>
-          <p>{returnAlreadyRecorded
+        {candidateReturn.status !== "none" && <section
+          className={`investigation-return-context${candidateReturn.status === "unknown" ? " unknown" : ""}`}
+          data-testid="investigation-return-context"
+          data-return-status={candidateReturn.status}
+        >
+          <div><span className="eyebrow">{
+            candidateReturn.status === "already-recorded"
+              ? "REVIEW ALREADY RECORDED"
+              : candidateReturn.status === "unknown"
+                ? "UNKNOWN CANDIDATE"
+                : "REVIEW RETURNED · EXPLICIT DECISION REQUIRED"
+          }</span><strong>{candidateReturn.candidateId}</strong></div>
+          <p>{candidateReturn.status === "already-recorded"
             ? "This exact Candidate already has retained review evidence in the Investigation hash chain. The ordinary reasoning form remains available without duplicate evidence prefill."
-            : "The Candidate review is immutable evidence. Candidate id, evidence anchor, and suggested disposition are prepared below; authorship and the decision statement remain yours."}</p>
+            : candidateReturn.status === "unknown"
+              ? "No project-local Candidate uses this id. The Investigation stays ordinary; no review is implied and no decision is prepared."
+              : "The Candidate review is immutable evidence. Candidate id, evidence anchor, and suggested disposition are prepared below; authorship and the decision statement remain yours."}</p>
         </section>}
         {returnedComparison && <section className="investigation-return-context" data-testid="investigation-comparison-context">
           <div><span className="eyebrow">{comparisonAlreadyRecorded ? "COMPARISON ALREADY RETAINED" : "EXACT RUN COMPARISON RETURNED"}</span><strong>{returnedComparison.fromRunId} → {returnedComparison.toRunId}</strong></div>
@@ -781,7 +821,7 @@ export function InvestigationWorkbench({
         <form
           className="investigation-entry-form"
           id="investigation-authoring"
-          key={`${returnCandidateId ?? "ordinary-entry"}:${returnedComparison?.fromRunId ?? "no-from"}:${returnedComparison?.toRunId ?? "no-to"}:${returnAlreadyRecorded || comparisonAlreadyRecorded ? "recorded" : "new"}`}
+          key={`${candidateReturn.status}:${returnCandidateId ?? "ordinary-entry"}:${returnedComparison?.fromRunId ?? "no-from"}:${returnedComparison?.toRunId ?? "no-to"}:${returnAlreadyRecorded || comparisonAlreadyRecorded ? "recorded" : "new"}`}
           onSubmit={(event) => { void append(event); }}
         >
           <header><span>APPEND REASONING</span><b>EXPLICIT AUTHORSHIP</b></header>
