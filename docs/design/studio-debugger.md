@@ -10,6 +10,8 @@ Studio is a debugger for compiled industrial systems and completed runs plus an 
 
 ## Navigation
 
+The project header keeps title, workbench tabs, and identity chips from painting over one another at laptop widths. At 1440px and below the title and chips share the first row and the tabs occupy a second full-width row; PROJECT LOCAL and Blueprint chips stay visible through 1280 and hide only with the existing 900px compact-tools rule. 390-wide nav crush and the root project-list scroller remain deferred.
+
 The root route presents available projects. Selecting one follows its real `/<project-id>` link and initializes that project as a fresh document boundary before opening its task-oriented Overview. Stable project-qualified routes cover `factory`, `runs`, `catalog`, `analysis`, `experiments`, `designs`, and `investigations`; catalog assets, diagnostics, Factory devices/connections, Benchmarks, Candidate Change Sets, Design Programs, Design Run hashes, Investigation ids, and the exact `runs?from=<id>&to=<id>` pair retain their subject identity in the URL. Navigation inside one project uses real stable destinations while preserving client-side transitions. Catalog, Analysis, Experiments, Design, and Investigation are route-backed surfaces over the underlying view: browser back/reload reconstructs them, while their close button or Escape replaces the surface with its recorded same-project origin (or the project Overview after a direct deep link). A strict valid Design Run hash that no longer satisfies current evidence identity remains readable in its copied URL with exact historical reasons, but it cannot own default selection, continuation, or promotion. Invalid deep links retain their URL and strict error notice. The current Core authority, when present, is the ordinary default route transition. Switching primary destinations replaces an open surface instead of leaving it immediately behind in history. Clearing a Factory object by toggle, empty-scene click, inspector close, or Escape also clears its object URL. The back button returns to the launcher; there is no in-project project switcher. Every data, comparison, investigation, experiment, candidate, and asset request is namespaced under `/api/projects/<project-id>/...` and confined to that project root.
 
 ## Project orientation API
@@ -27,6 +29,10 @@ Every content refresh names its owning project and publication reason. Run and D
 The Runs surface lists every completed artifact as exact saved context rather than disabling history merely because the editable Blueprint advanced. Selecting a row opens that Run's frozen Blueprint, replay, metrics, observation brief, and optional Device/Connection focus under `?run=<id>`. The historical Workbench projection verifies the saved result and execution identities and chooses the newest compatible artifact for that frozen Blueprint, so a later same-id Blueprint cannot displace its evidence.
 
 Two selectors create one copied `/<project-id>/runs?from=<id>&to=<id>` route. `GET /api/projects/<project-id>/run-comparison?from=<id>&to=<id>` returns the Core `compareFactoryRuns` object unchanged. It either rejects the pair with typed identity/compatibility evidence or renders exact result hashes, semantic/spatial changes, score/cost/area/movement deltas, delivery/quality/capacity/constraint guardrails, changed fab-loss scores and leaders, and the Core verdict. Every changed Device or Connection links to both exact historical Factory routes. `RETAIN IN INVESTIGATION` carries the exact FROM/TO ids to the Investigation list without writing; selecting or creating an Investigation preserves that pair and pre-fills an explicit observation capture. The page states the design boundary explicitly: comparison explains observed evidence and never recommends or applies an intervention.
+
+## Design workbench layout
+
+The Design workbench is a route-backed overlay. Laptop widths use the overlay backdrop as the one scroll owner so a wheel over the modal edge moves the same surface as a wheel over the program body. Authority copy (`IMMUTABLE RESULT AUTHORITY` / “Only hash-verified Design Runs may rank, continue, or promote.”) stays inside the ranking region and wraps instead of painting over the empty-state label. Locked-Benchmark labels wrap, or truncate with a `title` when a token is longer than the column. At 1280px and below the contract stacks the run control under the brief so one column cannot paint over another. Phone-narrow (700px) keeps the existing inner pane scrollers. This is presentation only and does not change Design ranking, continuation, or promotion authority.
 
 ## Experiment workbench
 
@@ -99,12 +105,14 @@ Inspectors are navigation and debugging surfaces only. They contain no Blueprint
 - React/Three UI: `packages/inm-studio/src/main.tsx`
 - Investigation UI: `packages/inm-studio/src/investigation-workbench.tsx`
 - Factory presentation policy: `packages/inm-studio/src/factory-presentation.ts`
+- Laptop chrome and Design overlay layout: `packages/inm-studio/src/studio-layout.ts`
 - Project-scoped selection state: `packages/inm-studio/src/selection.ts`
 - Styling: `packages/inm-studio/src/styles.css`
 
 ## Verification
 
 ```bash
+bun test packages/inm-studio/src/studio-layout.test.ts
 bun test packages/inm-studio
 bun run inm studio serve examples/ironworks --port 4178 --no-open
 ```
@@ -116,6 +124,7 @@ Run-comparison QA additionally opens the copied `100-simulate → 101-simulate` 
 ## Change checklist
 
 - Keep Studio read-only with respect to Blueprint, Benchmark locks, and run history.
+- Keep Design authority copy inside its ranking region and the 1280 Factory header free of title/tab/chip collisions.
 - Add new industrial semantics to compiled/analysis data before rendering them.
 - Keep equipment profiles generic and asset-selected; never infer project appearance from an asset id.
 - Preserve stable project URLs and project-qualified asset requests.
