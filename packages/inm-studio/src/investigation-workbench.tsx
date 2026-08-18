@@ -18,6 +18,7 @@ import {
   startStudioOperation,
 } from "./studio-operation-client";
 import { listedProjectIdentity, UnknownInvestigationIdentity } from "./unknown-identity";
+import { InvestigationListItem } from "./investigation-list";
 
 class InvestigationResponseError extends Error {
   constructor(public readonly code: string | null, detail: string) {
@@ -663,17 +664,12 @@ export function InvestigationWorkbench({
 
     <aside className="investigation-list">
       <div className="investigation-list-title"><span>OPEN QUESTIONS</span><b>{summaries?.length ?? "—"}</b></div>
-      {summaries?.map((item) => <button
+      {summaries?.map((item) => <InvestigationListItem
         key={item.id}
-        className={selectedId === item.id ? "active" : ""}
-        onClick={() => onSelect(item.id)}
-        data-testid={`investigation-${item.id}`}
-      >
-        <span>{item.entryCount.toString().padStart(2, "0")}</span>
-        <strong>{item.name}</strong>
-        <small>{item.question}</small>
-        <code>{item.lastEntry ? `${item.lastEntry.kind} · ${item.lastEntry.author}` : "NO ENTRIES YET"}</code>
-      </button>)}
+        item={item}
+        selected={selectedId === item.id}
+        onSelect={onSelect}
+      />)}
       {summaries?.length === 0 && <div className="investigation-empty"><b>NO INVESTIGATION</b><p>Create a durable question from the current operating evidence.</p></div>}
       {!summaries && !error && <div className="investigation-empty"><b>READING PROJECT</b></div>}
     </aside>
