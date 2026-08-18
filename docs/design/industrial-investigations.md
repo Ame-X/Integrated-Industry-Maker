@@ -48,7 +48,7 @@ Inspection resolves each compact anchor against current authoritative project ar
 - `missing` when its referenced artifact is absent;
 - `invalid` when the referenced artifact exists but fails strict loading or identity verification.
 
-The projection fails closed. It never substitutes a similarly named Run, diagnostic, Program, Candidate, Device, or connection.
+The projection fails closed. It never substitutes a similarly named Run, diagnostic, Program, Candidate, Device, or connection. A requested Investigation id with no project-local directory is `investigation.missing` / not in this project. Studio keeps the Investigation workbench and names `UNKNOWN INVESTIGATION`; it does not dump a host path or `ENOENT` from the missing `manifest.json`.
 
 One inspection owns one authoritative Workbench snapshot. Its public result carries the exact project, selection, and evidence hashes from that already-verified snapshot so CLI response metadata does not reopen the project and repeat the full evidence pass. Studio's Design Session bootstrap similarly returns the Workbench overview and its observation brief as two projections of one snapshot, including when the caller selects an immutable Run. This is request-scoped reuse rather than a time-based cache: the next request always observes the filesystem again.
 

@@ -8,6 +8,7 @@ import { ObjectiveConstraintComparison } from "./objective-constraint-evidence";
 import { formatCount, formatMetric, formatMetricChange, formatOutcomeValue, formatPercent, formatSignedMetric } from "./metric-format";
 import { cancelStudioOperation, followStudioOperation, listStudioOperations, readStudioOperation, startStudioOperation } from "./studio-operation-client";
 import { isTerminalOperationExecution, type OperationExecutionSnapshot } from "@inm/core/operation-execution";
+import { listedProjectIdentity, UnknownCandidateIdentity } from "./unknown-identity";
 
 interface BenchmarkResponse extends BlueprintBenchmarkResult { command: "benchmark"; baselineCache: { hits: number; misses: number } }
 interface CandidatePreviewResponse extends CandidateChangeSetPreview { command: "candidate"; action: "preview"; decisionState?: CandidateDecisionState }
@@ -81,8 +82,9 @@ export function ExperimentWorkbench({
   onClose: () => void;
 }) {
   const selected = useMemo(() => experiments.find((item) => item.id === selectedId) ?? null, [experiments, selectedId]);
-  const [candidates, setCandidates] = useState<CandidateChangeSet[]>([]);
-  const activeCandidate = useMemo(() => candidates.find((item) => item.id === selectedCandidateId) ?? null, [candidates, selectedCandidateId]);
+  const [candidates, setCandidates] = useState<CandidateChangeSet[] | null>(null);
+  const activeCandidate = useMemo(() => candidates?.find((item) => item.id === selectedCandidateId) ?? null, [candidates, selectedCandidateId]);
+  const candidateIdentity = listedProjectIdentity(selectedCandidateId, candidates);
   const designSource = activeCandidate?.source?.kind === "design-run" ? activeCandidate.source : null;
   const investigationSource = activeCandidate?.source?.kind === "investigation-hypothesis"
     ? activeCandidate.source
@@ -108,7 +110,7 @@ export function ExperimentWorkbench({
   }, [experiments, onSelect, selectedId]);
   useEffect(() => {
     pollAbort.current?.abort();
-    setRunning(false); setActiveOperation(null); setCandidates([]); setBenchmarkResult(null); setCandidatePreview(null); setDecisionState(null); setSourceEvidence(null); setApplied(null); setApplyArmed(false); setProgress(null); setError(null);
+    setRunning(false); setActiveOperation(null); setCandidates(null); setBenchmarkResult(null); setCandidatePreview(null); setDecisionState(null); setSourceEvidence(null); setApplied(null); setApplyArmed(false); setProgress(null); setError(null);
     if (!selectedId) return;
     let active = true;
     void fetch(`/api/projects/${encodeURIComponent(projectId)}/experiments/${encodeURIComponent(selectedId)}/candidates`)
@@ -120,7 +122,7 @@ export function ExperimentWorkbench({
   }, [projectId, refreshRevision, selectedId]);
   useEffect(() => {
     setBenchmarkResult(null); setCandidatePreview(null); setDecisionState(null); setSourceEvidence(null); setRecordedInvestigationAnchor(null); setApplied(null); setApplyArmed(false); setProgress(null); setError(null);
-    if (!selectedId || !selectedCandidateId) return;
+    if (!selectedId || !selectedCandidateId || candidateIdentity !== "known") return;
     let active = true;
     void fetch(`/api/projects/${encodeURIComponent(projectId)}/experiments/${encodeURIComponent(selectedId)}/candidates/${encodeURIComponent(selectedCandidateId)}/review`)
       .then((response) => responseJson<CandidateReviewResponse>(response)).then((value) => {
@@ -131,7 +133,7 @@ export function ExperimentWorkbench({
         if (value.error) setError(`[${value.error.code}] ${value.error.message}`);
       }).catch((nextError) => { if (active) setError(nextError instanceof Error ? nextError.message : String(nextError)); });
     return () => { active = false; };
-  }, [projectId, refreshRevision, selectedCandidateId, selectedId]);
+  }, [candidateIdentity, projectId, refreshRevision, selectedCandidateId, selectedId]);
   useEffect(() => {
     setRecordedInvestigationAnchor(null);
     if (!candidatePreview?.sourceEvidence) return;
@@ -305,10 +307,10 @@ export function ExperimentWorkbench({
             {!isTerminalOperationExecution(activeOperation.status) && <button onClick={() => void cancelRun()} disabled={activeOperation.cancelRequestedAt !== null} data-testid="cancel-experiment">{activeOperation.cancelRequestedAt ? "CANCELLING…" : "CANCEL"}</button>}
           </section>}
           <section className="candidate-selector" aria-label="Candidate change sets">
-            <div className="experiment-section-title"><span>REVIEW TARGET</span><b>{candidates.length} PROJECT-LOCAL PROPOSALS</b></div>
+            <div className="experiment-section-title"><span>REVIEW TARGET</span><b>{candidates?.length ?? "—"} PROJECT-LOCAL PROPOSALS</b></div>
             <div className="candidate-tabs">
               <button className={!selectedCandidateId ? "selected" : ""} onClick={() => onSelectCandidate(null)}>CURRENT CANDIDATE FILE</button>
-              {candidates.map((candidate) => <button className={candidate.id === selectedCandidateId ? "selected" : ""} key={candidate.id} data-testid={`candidate-${candidate.id}`} onClick={() => onSelectCandidate(candidate.id)}>{candidate.name}<code>{candidate.id}</code></button>)}
+              {candidates?.map((candidate) => <button className={candidate.id === selectedCandidateId ? "selected" : ""} key={candidate.id} data-testid={`candidate-${candidate.id}`} onClick={() => onSelectCandidate(candidate.id)}>{candidate.name}<code>{candidate.id}</code></button>)}
             </div>
             {activeCandidate && <div className="candidate-hypothesis">
               <span><small>HYPOTHESIS</small>{activeCandidate.hypothesis}</span>
@@ -368,12 +370,13 @@ export function ExperimentWorkbench({
             <span><small>FIXED CASES</small><b>{selected.cases.length}</b></span>
             <span><small>HARD OUTCOMES</small><b>{selected.acceptance.outcomeGuardrails?.length ?? 0} ABSOLUTE</b></span>
           </section>
-          {error && <div className="experiment-error" role="alert"><strong>EVALUATION FAILED</strong><span>{error}</span></div>}
-          {!result && !error && <section className="experiment-program">
+          {candidateIdentity === "unknown" && selectedCandidateId && <UnknownCandidateIdentity id={selectedCandidateId} />}
+          {error && candidateIdentity !== "unknown" && <div className="experiment-error" role="alert"><strong>EVALUATION FAILED</strong><span>{error}</span></div>}
+          {candidateIdentity !== "unknown" && !result && !error && <section className="experiment-program">
             <div className="experiment-section-title"><span>FIXED OPERATING ENVELOPE</span><b>SCENARIO + OBJECTIVE + SEED</b></div>
             {selected.cases.map((item) => <div className="experiment-case-contract" key={item.id}><strong>{item.name}<code>{item.id}</code></strong><span>{item.world}</span><span>{item.scenario}</span><span>{item.objective}</span><span>SEED {item.seed}</span><b>×{item.weight}</b></div>)}
           </section>}
-          {result && <div className="experiment-result" data-testid="experiment-result">
+          {candidateIdentity !== "unknown" && result && <div className="experiment-result" data-testid="experiment-result">
             <section className={`experiment-verdict ${result.verdict.toLowerCase()}`} aria-label={`Verdict ${result.verdict}`}>
               <div><small>{candidatePreview ? "LOCKED COMPLIANCE" : "VERDICT"}</small><strong>{result.verdict}</strong></div>
               <span><small>LOCKED BASELINE</small><b>{formatMetric(result.baselineScore, 6)}</b></span><i>→</i>

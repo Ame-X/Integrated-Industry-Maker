@@ -17,6 +17,7 @@ import {
   followStudioOperation,
   startStudioOperation,
 } from "./studio-operation-client";
+import { listedProjectIdentity, UnknownInvestigationIdentity } from "./unknown-identity";
 
 class InvestigationResponseError extends Error {
   constructor(public readonly code: string | null, detail: string) {
@@ -488,10 +489,20 @@ export function InvestigationWorkbench({
       setError(nextError instanceof Error ? nextError.message : String(nextError)));
   }, [loadList, refreshRevision]);
 
+  const selectedIdentity = listedProjectIdentity(selectedId, summaries);
+
   useEffect(() => {
-    if (selectedId) void loadSelected(selectedId);
-    else setInspection(null);
-  }, [loadSelected, refreshRevision, selectedId]);
+    if (!selectedId || selectedIdentity === "unknown") {
+      setInspection(null);
+      if (selectedIdentity === "unknown") {
+        setError(null);
+        setLoading(false);
+      }
+      return;
+    }
+    if (selectedIdentity !== "known") return;
+    void loadSelected(selectedId);
+  }, [loadSelected, refreshRevision, selectedId, selectedIdentity]);
 
   const create = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -682,8 +693,9 @@ export function InvestigationWorkbench({
         <p>Select an Investigation or freeze the current project evidence into a new one. Observations, hypotheses, and decisions remain explicit and attributable.</p>
       </div>}
 
-      {!createOpen && selectedId && loading && !inspection && <div className="investigation-welcome"><span className="eyebrow">VERIFYING EVIDENCE CHAIN</span><h2>{selectedId}</h2></div>}
-      {!createOpen && error && <div className="investigation-error"><b>INVESTIGATION UNAVAILABLE</b><p>{error}</p></div>}
+      {!createOpen && selectedId && selectedIdentity !== "unknown" && (loading || selectedIdentity === "loading") && !inspection && <div className="investigation-welcome"><span className="eyebrow">VERIFYING EVIDENCE CHAIN</span><h2>{selectedId}</h2></div>}
+      {!createOpen && selectedIdentity === "unknown" && selectedId && <UnknownInvestigationIdentity id={selectedId} />}
+      {!createOpen && error && selectedIdentity !== "unknown" && <div className="investigation-error"><b>INVESTIGATION UNAVAILABLE</b><p>{error}</p></div>}
 
       {!createOpen && inspection && <div className="investigation-detail">
         <section className="investigation-brief">
