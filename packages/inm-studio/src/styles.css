@@ -1333,13 +1333,13 @@ aside { overflow-y: auto; padding: 14px; background: #071014bb; }
 .investigation-list { min-height: 0; overflow-y: auto; padding: 13px 9px 30px; border-right: 1px solid #294438; background: repeating-linear-gradient(0deg, #08110e, #08110e 31px, #0b1612 32px); }
 .investigation-list-title { display: flex; justify-content: space-between; padding: 4px 8px 12px; color: #607a67; font: 7px var(--mono); letter-spacing: .12em; }
 .investigation-list-title b { color: #acd16e; }
-.investigation-list > button { width: 100%; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 4px 7px; margin: 3px 0; padding: 12px 10px; text-align: left; border-color: transparent; background: #0a1612db; }
+.investigation-list > button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; margin: 3px 0; padding: 12px 10px; text-align: left; border-color: transparent; background: #0a1612db; }
 .investigation-list > button:hover { border-color: #345842; background: #102219; }
 .investigation-list > button.active { border-color: #8ab55f; background: linear-gradient(90deg, #22351b, #102019); box-shadow: inset 3px 0 #a4d16a; }
-.investigation-list > button > span { grid-row: 1 / 4; color: #6f8c75; font: 13px var(--mono); }
-.investigation-list > button strong { overflow: hidden; color: #d2e1d3; font: 10px var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+.investigation-list > button strong { overflow: hidden; color: #e4eee4; font: 11px var(--mono); text-overflow: ellipsis; white-space: nowrap; }
 .investigation-list > button small { display: -webkit-box; overflow: hidden; color: #718477; font: 8px/1.4 var(--mono); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.investigation-list > button code { color: #6f9269; font: 7px var(--mono); text-transform: uppercase; }
+.investigation-list-id { overflow: hidden; color: #6f9269; font: 7px var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+.investigation-list-meta { color: #6f8c75; font: 7px var(--mono); letter-spacing: .04em; text-transform: uppercase; }
 .investigation-empty { margin: 12px 6px; padding: 20px 14px; color: #63766a; border: 1px dashed #304638; text-align: center; font: 8px/1.5 var(--mono); }
 .investigation-empty p { margin: 8px 0 0; }
 .investigation-main { min-width: 0; min-height: 0; overflow-y: auto; padding: 22px 24px 60px; background: radial-gradient(circle at 82% 0, #26331b42 0, #0b1711 35%, #050d0a 86%); }
