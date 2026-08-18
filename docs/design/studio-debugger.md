@@ -30,7 +30,7 @@ Two selectors create one copied `/<project-id>/runs?from=<id>&to=<id>` route. `G
 
 ## Experiment workbench
 
-The workbench lists project-local locked Benchmarks and Candidate Change Sets, displays fixed cases and acceptance gates, and uses the same Core preview as `inm candidate --json`. It presents the hypothesis, authored patch, reviewed hashes, aggregate verdict, per-case score/capacity/throughput/service, gate reasons, and semantic Blueprint changes. Opening the page never runs a hidden simulation. Evaluation is read-only. A KEEP proposal exposes a two-step arm/confirm control; confirm re-evaluates, verifies both reviewed hashes, atomically writes only the candidate Blueprint, and leaves the proposal stale. Studio never changes locks, fixed inputs, assets, runs, or Git.
+The workbench lists project-local locked Benchmarks and Candidate Change Sets, displays fixed cases and acceptance gates, and uses the same Core preview as `inm candidate --json`. It presents the hypothesis, authored patch, reviewed hashes, aggregate verdict, per-case score/capacity/throughput/service, gate reasons, and semantic Blueprint changes. Opening the page never runs a hidden simulation. Evaluation is read-only. A KEEP proposal exposes a two-step arm/confirm control; confirm re-evaluates, verifies both reviewed hashes, atomically writes only the candidate Blueprint, and leaves the proposal stale. Studio never changes locks, fixed inputs, assets, runs, or Git. A listed Candidate whose recorded metrics omit a later field such as `averageWipEquivalentUnits` still renders the review; missing numbers project as `—` and must not blank Studio.
 
 ## Investigation workbench
 
