@@ -40,7 +40,7 @@ Creating freezes current compatible evidence. Appending requires a chosen human/
 
 ## Project-local catalog
 
-The route-backed Catalog dialog follows an editor/RPG-Maker-style asset browser. It separates Device packages, Resource packages, Process definitions, and Product Routes, supports text filtering within the selected category, and deep-links the selected asset. It exposes visual identity, capabilities, geometry, physical production ports, buffer maxima, production modes, changeover envelopes, setup groups and input-grade requirements, treatment modes/agents, runtime entry, transformations, transport properties, lot-tracking family, power generation/storage/distribution envelopes, content hashes, and current instance/fleet counts.
+The route-backed Catalog dialog follows an editor/RPG-Maker-style asset browser. It separates Device packages, Resource packages, Process definitions, and Product Routes, supports text filtering within the selected category, and deep-links the selected asset. An empty filter keeps SEARCH and `NO MATCHING PROJECT ASSETS` without presenting the first catalog row as if it matched; clearing the query restores the previous honest selection. It exposes visual identity, capabilities, geometry, physical production ports, buffer maxima, production modes, changeover envelopes, setup groups and input-grade requirements, treatment modes/agents, runtime entry, transformations, transport properties, lot-tracking family, power generation/storage/distribution envelopes, content hashes, and current instance/fleet counts.
 
 ## Industrial analysis
 
