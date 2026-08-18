@@ -12,6 +12,13 @@ import {
   followStudioOperation,
   startStudioOperation,
 } from "./studio-operation-client";
+import {
+  InvestigationComparisonRetainBanner,
+  investigationComparisonRetainPrefill,
+  parseInvestigationComparisonQuery,
+  recordedComparisonPairs,
+  resolveInvestigationComparisonRetain,
+} from "./investigation-comparison-retain";
 
 class InvestigationResponseError extends Error {
   constructor(public readonly code: string | null, detail: string) {
@@ -412,11 +419,9 @@ export function InvestigationWorkbench({
   onClose: () => void;
 }) {
   const returnCandidateId = new URLSearchParams(window.location.search).get("candidate")?.trim() || null;
-  const comparisonFromRunId = new URLSearchParams(window.location.search).get("from")?.trim() || null;
-  const comparisonToRunId = new URLSearchParams(window.location.search).get("to")?.trim() || null;
-  const returnedComparison = comparisonFromRunId && comparisonToRunId
-    ? { fromRunId: comparisonFromRunId, toRunId: comparisonToRunId }
-    : null;
+  const returnedComparison = parseInvestigationComparisonQuery(window.location.search);
+  const comparisonFromRunId = returnedComparison?.fromRunId ?? null;
+  const comparisonToRunId = returnedComparison?.toRunId ?? null;
   const requestedDisposition = new URLSearchParams(window.location.search).get("disposition");
   const suggestedDisposition = requestedDisposition === "keep"
     || requestedDisposition === "revise"
@@ -435,14 +440,16 @@ export function InvestigationWorkbench({
     anchor.kind === "candidate-review" && anchor.candidateId === returnCandidateId));
   const prefillCandidateId = returnAlreadyRecorded ? null : returnCandidateId;
   const suggestedAnchorId = prefillCandidateId ? `${prefillCandidateId}-review` : "";
-  const comparisonAlreadyRecorded = Boolean(returnedComparison && inspection?.anchors.some(({ anchor }) =>
-    anchor.kind === "run-comparison"
-    && anchor.from.runId === returnedComparison.fromRunId
-    && anchor.to.runId === returnedComparison.toRunId));
-  const prefillComparison = comparisonAlreadyRecorded ? null : returnedComparison;
-  const suggestedComparisonAnchorId = prefillComparison
-    ? `${prefillComparison.fromRunId}-to-${prefillComparison.toRunId}`
-    : "";
+  const comparisonRetain = resolveInvestigationComparisonRetain({
+    fromRunId: comparisonFromRunId,
+    toRunId: comparisonToRunId,
+    selectedInvestigationId: selectedId,
+    inspectionLoaded: Boolean(inspection),
+    recordedPairs: inspection ? recordedComparisonPairs(inspection.anchors) : [],
+  });
+  const comparisonAlreadyRecorded = comparisonRetain.status === "already-recorded";
+  const prefillComparison = investigationComparisonRetainPrefill(comparisonRetain);
+  const suggestedComparisonAnchorId = prefillComparison?.anchorId ?? "";
 
   useEffect(() => {
     if (prefillCandidateId) setEntryKind("decision");
@@ -653,6 +660,9 @@ export function InvestigationWorkbench({
     </aside>
 
     <div className="investigation-main">
+      {createOpen && comparisonRetain.status === "awaiting-question" && (
+        <InvestigationComparisonRetainBanner retain={comparisonRetain} />
+      )}
       {createOpen && <form className="investigation-create" onSubmit={(event) => { void create(event); }}>
         <div><span className="eyebrow">FREEZE CURRENT EVIDENCE</span><h2>Open an industrial question</h2><p>The current compatible operating Run, leading diagnostic, and verified commissioned Design lineage become immutable anchors.</p></div>
         <label>ID<input name="id" required pattern="[a-z0-9][a-z0-9-]*" placeholder="inspection-starvation-next-step" /></label>
@@ -662,13 +672,32 @@ export function InvestigationWorkbench({
       </form>}
 
       {!createOpen && !selectedId && <div className="investigation-welcome">
+        {comparisonRetain.status === "awaiting-question" && (
+          <InvestigationComparisonRetainBanner retain={comparisonRetain} />
+        )}
         <span className="investigation-mark">∴</span>
-        <span className="eyebrow">EVIDENCE → REASONING → DECISION</span>
-        <h2>Resume a question without reconstructing its history.</h2>
-        <p>Select an Investigation or freeze the current project evidence into a new one. Observations, hypotheses, and decisions remain explicit and attributable.</p>
+        <span className="eyebrow">{
+          comparisonRetain.status === "awaiting-question"
+            ? "ATTACH RETURNED EVIDENCE"
+            : "EVIDENCE → REASONING → DECISION"
+        }</span>
+        <h2>{
+          comparisonRetain.status === "awaiting-question"
+            ? "Choose which question records this comparison."
+            : "Resume a question without reconstructing its history."
+        }</h2>
+        <p>{
+          comparisonRetain.status === "awaiting-question"
+            ? "Select an Investigation or freeze a new one from current project evidence. The FROM/TO pair stays in the URL until you append an authored observation."
+            : "Select an Investigation or freeze the current project evidence into a new one. Observations, hypotheses, and decisions remain explicit and attributable."
+        }</p>
       </div>}
 
-      {!createOpen && selectedId && loading && !inspection && <div className="investigation-welcome"><span className="eyebrow">VERIFYING EVIDENCE CHAIN</span><h2>{selectedId}</h2></div>}
+      {!createOpen && selectedId && loading && !inspection && <div className="investigation-welcome">
+        <InvestigationComparisonRetainBanner retain={comparisonRetain} />
+        <span className="eyebrow">VERIFYING EVIDENCE CHAIN</span>
+        <h2>{selectedId}</h2>
+      </div>}
       {!createOpen && error && <div className="investigation-error"><b>INVESTIGATION UNAVAILABLE</b><p>{error}</p></div>}
 
       {!createOpen && inspection && <div className="investigation-detail">
@@ -748,12 +777,7 @@ export function InvestigationWorkbench({
             ? "This exact Candidate already has retained review evidence in the Investigation hash chain. The ordinary reasoning form remains available without duplicate evidence prefill."
             : "The Candidate review is immutable evidence. Candidate id, evidence anchor, and suggested disposition are prepared below; authorship and the decision statement remain yours."}</p>
         </section>}
-        {returnedComparison && <section className="investigation-return-context" data-testid="investigation-comparison-context">
-          <div><span className="eyebrow">{comparisonAlreadyRecorded ? "COMPARISON ALREADY RETAINED" : "EXACT RUN COMPARISON RETURNED"}</span><strong>{returnedComparison.fromRunId} → {returnedComparison.toRunId}</strong></div>
-          <p>{comparisonAlreadyRecorded
-            ? "This exact Run pair already exists in the append-only Investigation chain. The ordinary reasoning form remains available without duplicate evidence prefill."
-            : "The comparison remains read-only until you append an authored observation. Core will derive and verify both Run identities, the deterministic comparison hash, and the TO operating context."}</p>
-        </section>}
+        <InvestigationComparisonRetainBanner retain={comparisonRetain} />
 
         <form
           className="investigation-entry-form"

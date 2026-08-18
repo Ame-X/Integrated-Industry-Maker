@@ -26,6 +26,7 @@ There are no paused plans.
 
 | Plan | Outcome | Updated |
 | --- | --- | --- |
+| [[plans/studio-compare-retain-shows-waiting-pair]] | Show the waiting FROM/TO pair on the Investigation list after ordinary-compare retain. | 2026-08-18 |
 | [[plans/active-service-power-attribution]] | Rank power loss by measured active production-service interruption while retaining standby shedding as exact operating context. | 2026-07-31 |
 | [[plans/run-114-back-end-die-handoff-requalification]] | Requalify the explicit Probe-to-packaging tray handoff against Run 114, retain the current decision, and advance the accumulated evidence queue. | 2026-07-31 |
 | [[plans/run-114-release-admission-requalification]] | Decide whether Run 114's no-rework operating state changes the one-card CONWIP judgment, then retain current exact evidence. | 2026-07-31 |
