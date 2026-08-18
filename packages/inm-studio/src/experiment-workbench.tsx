@@ -279,7 +279,7 @@ export function ExperimentWorkbench({
         <div className="workbench-chrome">
           <div className="workbench-identity"><small>PROJECT</small><strong>{projectTitle}</strong><code>{projectId}</code></div>
           <button className="workbench-back" type="button" data-testid="experiment-back" onClick={onClose}>Back to {projectTitle}</button>
-          <button className="icon-button" aria-label="Close experiment workbench" onClick={onClose}>×</button>
+          <button className="icon-button" aria-label="Close experiment workbench" title="Close experiment workbench" onClick={onClose}>×</button>
         </div>
       </header>
       <aside className="experiment-list" aria-label="Project experiments">

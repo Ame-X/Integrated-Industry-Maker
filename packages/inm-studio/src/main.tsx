@@ -13,6 +13,8 @@ import { ExperimentWorkbench } from "./experiment-workbench";
 import { DesignWorkbench } from "./design-workbench";
 import { InvestigationWorkbench } from "./investigation-workbench";
 import { parseStudioWatchMessage } from "./watch-protocol";
+import { GlossaryTerm } from "./studio-glossary";
+import { factoryWorldLoadingPresentation, initialStudioLoading, studioProjectSurfacePhase } from "./studio-surface-state";
 
 type Status = "idle" | "sleeping" | "waiting-input" | "processing" | "blocked-output" | "unpowered" | "failed";
 type StudioSupervisorStatus = {
@@ -1491,15 +1493,36 @@ function FactoryWorld({ data, tick, selection, presentationRequest, onPresentati
   </>;
 }
 
-function Metric({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+function Metric({ label, value, accent }: { label: React.ReactNode; value: React.ReactNode; accent?: boolean }) {
   return <div className={`metric ${accent ? "accent" : ""}`}><span>{label}</span><strong>{value}</strong></div>;
 }
 
 function InspectorHeader({ kind, id, title, subtitle, onClose }: { kind: string; id: string; title: string; subtitle: string; onClose: () => void }) {
   return <header className="scene-inspector-header">
     <div><span>{kind}</span><h2>{title}</h2><code>{id}</code><p>{subtitle}</p></div>
-    <button aria-label="Close inspector" onClick={onClose}>×</button>
+    <button className="text-icon-button" aria-label="Close inspector" title="Close inspector" onClick={onClose}>Close</button>
   </header>;
+}
+
+function FactoryWorldReady({ onReady, children }: { onReady: () => void; children: React.ReactNode }) {
+  useEffect(() => { onReady(); }, [onReady]);
+  return <>{children}</>;
+}
+
+function StudioBootScreen({ projectId, view, onBack }: { projectId?: string | null; view?: string | null; onBack?: () => void }) {
+  const place = view && projectId ? `${view} · ${projectId}` : projectId ?? "Workspace";
+  return <div className="studio-boot" data-testid="studio-first-paint">
+    <header className="studio-boot-header">
+      <div className="studio-boot-mark">INM</div>
+      <div><small>INM Studio{projectId ? <> / <code>{projectId}</code></> : null}</small><strong>{projectId ? "Opening project" : "INM Studio"}</strong></div>
+    </header>
+    <div className="studio-boot-body">
+      <span>LOADING</span>
+      <strong>{place}</strong>
+      <div className="studio-boot-bar" aria-hidden="true"><i /></div>
+      {onBack && <button type="button" onClick={onBack}>Back to projects</button>}
+    </div>
+  </div>;
 }
 
 function InspectorFlow({ label, amounts }: { label: string; amounts: Array<{ resource: string; buffer: string; count: number; minimumTreatmentLevel?: number; treatmentLevel?: number }> }) {
@@ -1778,7 +1801,7 @@ function AssetBrowser({ data, initialKind = "devices", initialId, onNavigate, on
         <div><span className="eyebrow">PROJECT CATALOG</span><h2>{data.name}</h2><p>Self-contained · {data.assets.devices.length} devices · {data.assets.resources.length} resources · {data.assets.processes.length} processes · {data.assets.routes.length} routes</p></div>
         <div className="workbench-chrome">
           <button className="workbench-back" type="button" data-testid="catalog-back" onClick={onClose}>Back to {data.name}</button>
-          <button className="icon-button" onClick={onClose} aria-label="Close asset browser">×</button>
+          <button className="icon-button" onClick={onClose} aria-label="Close asset browser" title="Close asset browser">×</button>
         </div>
       </header>
       <div className="asset-browser-body">
@@ -1901,7 +1924,7 @@ function AnalysisBrowser({ data, focusDiagnostic, onClose }: { data: StudioData;
         <div><span className="eyebrow">COMPILED INDUSTRIAL MODEL</span><h2>{data.name}</h2><p>Nominal design envelope + measured selected-run flow</p></div>
         <div className="workbench-chrome">
           <button className="workbench-back" type="button" data-testid="analysis-back" onClick={onClose}>Back to {data.name}</button>
-          <button className="icon-button" onClick={onClose} aria-label="Close industrial analysis">×</button>
+          <button className="icon-button" onClick={onClose} aria-label="Close industrial analysis" title="Close industrial analysis">×</button>
         </div>
       </header>
       <div className="analysis-summary">
@@ -2056,8 +2079,8 @@ function ProjectLauncher({ index }: { index: ProjectIndex }) {
   </div>;
 }
 
-function ProjectLoading({ projectId, onBack }: { projectId: string; onBack: () => void }) {
-  return <div className="route-state"><div className="route-mark">INM</div><span>OPENING PROJECT</span><strong>{projectId}</strong><div className="loading-bar"><i /></div><button onClick={onBack}>← PROJECTS</button></div>;
+function ProjectLoading({ projectId, view, onBack }: { projectId: string; view?: string; onBack: () => void }) {
+  return <StudioBootScreen projectId={projectId} view={view} onBack={onBack} />;
 }
 
 function ProjectHeader({ indexName, data, overview, view, loading, selectedRun, onBack, onNavigate, onRefresh }: {
@@ -2094,7 +2117,7 @@ function ProjectHeader({ indexName, data, overview, view, loading, selectedRun, 
       <a className="back-button" href="/" onClick={(event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault(); onBack();
-      }} aria-label="Back to projects">←</a>
+      }} aria-label="Back to projects" title="Back to projects">← Projects</a>
       <div className="mark">INM</div>
       <div><div className="breadcrumb"><span>{indexName}</span><b>/</b><code>{data.projectId}</code></div><h1>{data.name}</h1></div>
     </div>
@@ -2102,12 +2125,12 @@ function ProjectHeader({ indexName, data, overview, view, loading, selectedRun, 
       {tabs.map((tab) => <a href={destination(tab.view)} key={tab.view} data-testid={`view-${tab.view}`} aria-current={view === tab.view ? "page" : undefined} className={view === tab.view ? "active" : ""} onClick={(event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault(); onNavigate(tab.view);
-      }}>{tab.label}{tab.count !== undefined && <b>{tab.count}</b>}</a>)}
+      }} title={tab.label}>{tab.label}{tab.count !== undefined && <b>{tab.count}</b>}</a>)}
     </nav>
     <div className="header-tools compact-tools">
-      <span className="project-local"><i /> PROJECT LOCAL</span>
-      <span className="hash">BP {(view === "factory" ? data.blueprintHash : overview.hashes.blueprintHash).slice(0, 10)}</span>
-      <button onClick={onRefresh}>{loading ? "SYNCING" : "REFRESH"}</button>
+      <span className="project-local" title="This Studio session is bound to one self-contained project"><i /> PROJECT LOCAL</span>
+      <span className="hash" title="Selected Blueprint hash">BP {(view === "factory" ? data.blueprintHash : overview.hashes.blueprintHash).slice(0, 10)}</span>
+      <button type="button" onClick={onRefresh} title={loading ? "Refreshing project evidence" : "Refresh project evidence"}>{loading ? "SYNCING" : "REFRESH"}</button>
     </div>
   </header>;
 }
@@ -2123,7 +2146,7 @@ function CopyButton({ text, label = "COPY CLI", testId }: { text: string; label?
     }
     window.setTimeout(() => setStatus("idle"), 1_600);
   };
-  return <button className={status === "copied" ? "copy-confirmed" : status === "failed" ? "copy-failed" : ""} data-testid={testId} onClick={() => { void copy(); }} aria-live="polite">{status === "copied" ? "COPIED ✓" : status === "failed" ? "COPY FAILED" : label}</button>;
+  return <button className={status === "copied" ? "copy-confirmed" : status === "failed" ? "copy-failed" : ""} data-testid={testId} title={label} onClick={() => { void copy(); }} aria-live="polite">{status === "copied" ? "COPIED ✓" : status === "failed" ? "COPY FAILED" : label}</button>;
 }
 
 function operationCli(snapshot: ProjectWorkbenchSnapshot, operation: WorkbenchOperationDescriptor): string {
@@ -2148,7 +2171,7 @@ function OperationResultDialog({ result, cli, onClose }: { result: ProjectOperat
   const validation = result.operation === "validate" ? data as { valid?: boolean; devices?: number; connections?: number; regions?: number; resourceNodes?: number } : null;
   return <div className="modal-backdrop" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}>
     <section className="operation-result" role="dialog" aria-modal="true" aria-label={`Operation result: ${result.operation}`} data-testid={`operation-result-${result.operation}`}>
-      <header><div><span className="eyebrow">SHARED CORE OPERATION</span><h2>{result.operation}</h2><p>{result.effect} · {result.status} in {result.durationMs.toFixed(1)} ms</p></div><button className="icon-button" onClick={onClose} aria-label="Close operation result">×</button></header>
+      <header><div><span className="eyebrow">SHARED CORE OPERATION</span><h2>{result.operation}</h2><p>{result.effect} · {result.status} in {result.durationMs.toFixed(1)} ms</p></div><button className="icon-button" onClick={onClose} aria-label="Close operation result" title="Close operation result">Close</button></header>
       <div className="operation-context">
         <div><small>SELECTION</small><strong>{result.context.selection.blueprint}</strong><code>{result.context.selection.world} / {result.context.selection.productionPlan} / {result.context.selection.scenario} / {result.context.selection.objective}</code></div>
         <div><small>INPUT HASH</small><strong>{result.context.hashes.engineVersion}</strong><code>BP {result.context.hashes.blueprintHash.slice(0, 12)} · PLAN {result.context.hashes.productionPlanHash.slice(0, 12)}</code></div>
@@ -2370,7 +2393,7 @@ function ProjectOverview({ snapshot, onNavigate, onDiagnostic, onDiagnosticFocus
           </article>)}</div>
         </div>}
         {setupContributors.length > 0 && <div className="q-time-contributors setup-contributors" data-testid="setup-campaign-contributors">
-          <header><span className="eyebrow">SETUP + CHANGEOVER CONTRIBUTORS</span><small>Commissioning, recurring setup, and voluntary campaign time remain separate and conserve the measured bucket · top {Math.min(7, setupContributors.length)} of {setupContributors.length}</small></header>
+          <header><span className="eyebrow"><GlossaryTerm term="setup-campaign">SETUP + CHANGEOVER CONTRIBUTORS</GlossaryTerm></span><small>Commissioning, recurring setup, and voluntary campaign time remain separate and conserve the measured bucket · top {Math.min(7, setupContributors.length)} of {setupContributors.length}</small></header>
           <div>{setupContributors.slice(0, 7).map((contributor) => <article key={contributor.id} data-testid={`setup-campaign-contributor-${contributor.id}`}>
             <span><small>{contributorMechanismLabel(contributor.mechanism)}</small><strong>{contributor.label}</strong><code>{contributor.processes.join(" + ") || "unresolved process"}</code></span>
             <span><b>{(contributor.evidence.totalTicks! / 1000).toFixed(1)}s</b><small>{(contributor.evidence.setupTicks! / 1000).toFixed(1)} SETUP / {(contributor.evidence.campaignHoldTicks! / 1000).toFixed(1)} HOLD</small></span>
@@ -2423,7 +2446,7 @@ function ProjectOverview({ snapshot, onNavigate, onDiagnostic, onDiagnosticFocus
         <header><div><span className="eyebrow">OBJECTIVE TRADEOFF{snapshot.objectiveEvidence ? ` · ${snapshot.objectiveEvidence.runId}` : ""}</span><h3>Scored work in process</h3></div>{snapshot.objectiveEvidence && <b>{snapshot.objectiveEvidence.wip.scoreContribution.toFixed(2)}<small> SCORE</small></b>}</header>
         {snapshot.objectiveEvidence && snapshot.inventoryAccounting ? <>
           <div className="objective-component-list" data-testid="objective-score-components">{snapshot.objectiveEvidence.components.slice(0, 6).map((component) => <div key={component.id} className={component.role}><span>{component.id}</span><b>{component.contribution > 0 ? "+" : ""}{component.contribution.toFixed(2)}</b></div>)}</div>
-          <div className="contract-list">{wipContributors.slice(0, 6).map((resource) => <div key={resource.resource}><span><strong>{resource.resource}</strong><code>{resource.averageInventory.toFixed(2)} raw avg · ×{resource.equivalentUnitsPerItem} · {(resource.shareOfAverageWip * 100).toFixed(1)}%</code></span><b>{resource.averageWipEquivalentUnits.toFixed(2)}<small> EQUIV · {resource.scoreContribution.toFixed(2)} SCORE</small></b></div>)}</div>
+          <div className="contract-list">{wipContributors.slice(0, 6).map((resource) => <div key={resource.resource}><span><strong>{resource.resource}</strong><code>{resource.averageInventory.toFixed(2)} raw avg · ×{resource.equivalentUnitsPerItem} · {(resource.shareOfAverageWip * 100).toFixed(1)}%</code></span><b>{resource.averageWipEquivalentUnits.toFixed(2)}<small> <GlossaryTerm term="equiv" /> · {resource.scoreContribution.toFixed(2)} SCORE</small></b></div>)}</div>
           <div className="contract-list" data-testid="objective-wip-locations">{snapshot.objectiveEvidence.wip.locations.slice(0, 8).map((location) => <a
             key={location.id}
             href={factoryObjectPath(snapshot.project.id, location.subject, snapshot.objectiveEvidence!.runId)}
@@ -2432,7 +2455,7 @@ function ProjectOverview({ snapshot, onNavigate, onDiagnostic, onDiagnosticFocus
               event.preventDefault();
               onObjectiveTradeoff(snapshot.objectiveEvidence!.runId, location.subject);
             }}
-          ><span><strong>{location.physicalLocation}</strong><code>{location.resource} · {location.kind} · {location.averageInventory.toFixed(2)} raw avg · ×{location.equivalentUnitsPerItem}</code></span><b>{location.averageWipEquivalentUnits.toFixed(2)}<small> EQUIV · {(location.shareOfAverageWip * 100).toFixed(1)}%</small></b></a>)}</div>
+          ><span><strong>{location.physicalLocation}</strong><code>{location.resource} · {location.kind} · {location.averageInventory.toFixed(2)} raw avg · ×{location.equivalentUnitsPerItem}</code></span><b>{location.averageWipEquivalentUnits.toFixed(2)}<small> <GlossaryTerm term="equiv" /> · {(location.shareOfAverageWip * 100).toFixed(1)}%</small></b></a>)}</div>
           <footer><span>{snapshot.inventoryAccounting.averageWipEquivalentUnits.toFixed(2)} average {snapshot.inventoryAccounting.wipEquivalentUnit}</span><span>{snapshot.inventoryAccounting.averageRawWipInventory.toFixed(2)} raw WIP items</span><span>{snapshot.inventoryAccounting.averageTotalInventory.toFixed(2)} total raw items</span></footer>
           <p className="objective-interpretation">Objective accounting evidence, not proof that the inventory is avoidable.</p>
         </> : <div className="overview-empty"><span>Create a compatible immutable run to measure the Objective's WIP scope.</span></div>}
@@ -2543,7 +2566,7 @@ function RunsOverview({
           {comparison.intervention.kind === "production-plan" ? <>
             <article><small>SCHEDULED / RELEASED</small><strong>{fromMetrics.scheduledLots}/{fromMetrics.releasedLots} <i>→</i> {toMetrics.scheduledLots}/{toMetrics.releasedLots}</strong><b>{signedRunDelta(comparison.delta.scheduledLots, 0)} LOTS</b></article>
             <article><small>DELIVERED ITEMS</small><strong>{fromMetrics.deliveredItems} <i>→</i> {toMetrics.deliveredItems}</strong><b>{signedRunDelta(comparison.delta.deliveredItems, 0)}</b></article>
-            <article><small>WIP EQUIVALENTS</small><strong>{fromMetrics.averageWipEquivalentUnits.toFixed(3)} <i>→</i> {toMetrics.averageWipEquivalentUnits.toFixed(3)}</strong><b>{signedRunDelta(comparison.delta.averageWipEquivalentUnits)}</b></article>
+            <article><small>WIP <GlossaryTerm term="equiv">EQUIVALENTS</GlossaryTerm></small><strong>{fromMetrics.averageWipEquivalentUnits.toFixed(3)} <i>→</i> {toMetrics.averageWipEquivalentUnits.toFixed(3)}</strong><b>{signedRunDelta(comparison.delta.averageWipEquivalentUnits)}</b></article>
           </> : <>
             <article><small>BUILD COST</small><strong>{fromMetrics.totalBuildCost.toFixed(0)} <i>→</i> {toMetrics.totalBuildCost.toFixed(0)}</strong><b>{signedRunDelta(comparison.delta.totalBuildCost, 0)}</b></article>
             <article><small>OCCUPIED AREA</small><strong>{fromMetrics.occupiedArea.toFixed(0)} <i>→</i> {toMetrics.occupiedArea.toFixed(0)}</strong><b>{signedRunDelta(comparison.delta.occupiedArea, 0)} CELLS</b></article>
@@ -2623,7 +2646,8 @@ function App() {
   const [tick, setTick] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(4);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() => initialStudioLoading(initialRoute.projectId, initialRoute.view));
+  const [worldPainted, setWorldPainted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [operationStatus, setOperationStatus] = useState<{ id: string; cli: string } | null>(null);
   const [operationResult, setOperationResult] = useState<ProjectOperationResult<unknown> | null>(null);
@@ -2705,6 +2729,7 @@ function App() {
       projectRef.current = next.projectId;
       setTick(0);
       setPlaying(false);
+      setWorldPainted(false);
     } catch (nextError) {
       if (sequence === requestSequence.current) setError(nextError instanceof Error ? nextError.message : String(nextError));
     } finally {
@@ -3087,7 +3112,7 @@ function App() {
     const experiments = experimentCatalog?.projectId === routeProject
       ? experimentCatalog.experiments
       : data?.projectId === routeProject ? data.experiments : null;
-    if (!experiments && !routeSurfaceError) return <ProjectLoading projectId={routeProject} onBack={() => navigateProject(null)} />;
+    if (!experiments && !routeSurfaceError) return <ProjectLoading projectId={routeProject} view="experiments" onBack={() => navigateProject(null)} />;
     if (!experiments || routeSurfaceError) return <div className="route-state error-state"><div className="route-mark">!</div><span>EXPERIMENTS UNAVAILABLE</span><strong>{routeSurfaceError ?? routeProject}</strong><button onClick={() => navigateProject(null)}>← PROJECTS</button></div>;
     const projectTitle = data?.projectId === routeProject && data.name
       || index?.projects.find((item) => item.id === routeProject)?.name
@@ -3105,7 +3130,7 @@ function App() {
     const programs = designCatalog?.projectId === routeProject
       ? designCatalog.programs
       : data?.projectId === routeProject ? data.designPrograms : null;
-    if (!programs && !routeSurfaceError) return <ProjectLoading projectId={routeProject} onBack={() => navigateProject(null)} />;
+    if (!programs && !routeSurfaceError) return <ProjectLoading projectId={routeProject} view="designs" onBack={() => navigateProject(null)} />;
     if (!programs || routeSurfaceError) return <div className="route-state error-state"><div className="route-mark">!</div><span>DESIGNS UNAVAILABLE</span><strong>{routeSurfaceError ?? routeProject}</strong><button onClick={() => navigateProject(null)}>← PROJECTS</button></div>;
     const projectTitle = data?.projectId === routeProject && data.name
       || index?.projects.find((item) => item.id === routeProject)?.name
@@ -3133,8 +3158,13 @@ function App() {
       />
     </main>;
   }
-  if ((!data || !overview || !observation) && loading) return <ProjectLoading projectId={routeProject} onBack={() => navigateProject(null)} />;
-  if (!data || !overview || !observation || error) return <div className="route-state error-state"><div className="route-mark">!</div><span>PROJECT UNAVAILABLE</span><strong>{error ?? routeProject}</strong><button onClick={() => navigateProject(null)}>← PROJECTS</button></div>;
+  const projectPhase = studioProjectSurfacePhase({
+    hasProjectData: Boolean(data && overview && observation),
+    loading,
+    error,
+  });
+  if (projectPhase === "loading") return <ProjectLoading projectId={routeProject} view={routeView} onBack={() => navigateProject(null)} />;
+  if (projectPhase === "error" || !data || !overview || !observation) return <div className="route-state error-state"><div className="route-mark">!</div><span>PROJECT UNAVAILABLE</span><strong>{error ?? routeProject}</strong><button onClick={() => navigateProject(null)}>Back to projects</button></div>;
 
   const header = <ProjectHeader
     indexName={index?.name ?? "WORKSPACE"} data={data} overview={overview} view={routeView} loading={loading} selectedRun={run}
@@ -3216,6 +3246,10 @@ function App() {
     else window.history.replaceState({}, "", factoryObjectPath(data.projectId, null, run));
     return selected;
   });
+  const worldLoading = factoryWorldLoadingPresentation({
+    worldPainted,
+    inspectorOpen: Boolean(selection),
+  });
 
   return (
     <main className={loading ? "syncing" : ""}>
@@ -3233,23 +3267,28 @@ function App() {
             dpr={[1, 1.75]}
             onPointerMissed={clearFactorySelection}
           >
-            <Suspense
-              fallback={
-                routeExperiment === null ? (
-                  <Html center>Loading world…</Html>
-                ) : null
-              }
-            >
-              <FactoryWorld
-                data={data}
-                tick={tick}
-                selection={selection}
-                presentationRequest={factoryPresentationRequest}
-                onPresentationMode={setFactoryPresentationMode}
-                onSelection={chooseSceneObject}
-              />
+            <Suspense fallback={null}>
+              <FactoryWorldReady onReady={() => setWorldPainted(true)}>
+                <FactoryWorld
+                  data={data}
+                  tick={tick}
+                  selection={selection}
+                  presentationRequest={factoryPresentationRequest}
+                  onPresentationMode={setFactoryPresentationMode}
+                  onSelection={chooseSceneObject}
+                />
+              </FactoryWorldReady>
             </Suspense>
           </Canvas>
+          {worldLoading.kind !== "none" && (
+            <div
+              className={`viewport-world-loading ${worldLoading.kind}`}
+              role="status"
+              data-testid="factory-world-loading"
+            >
+              {worldLoading.label}
+            </div>
+          )}
           <div className="viewport-title">
             <span className="live-dot" /> FACTORY SYSTEM{" "}
             <b>{data.regions.length} INDUSTRIAL ZONES</b>
@@ -3265,6 +3304,7 @@ function App() {
                 type="button"
                 aria-pressed={factoryPresentationRequest === request}
                 data-testid={`factory-presentation-${request}`}
+                title={request === "work-cell" ? "Work-cell camera scale" : request === "auto" ? "Automatic camera scale" : "Overview camera scale"}
                 onClick={() => setFactoryPresentationRequest(request)}
               >
                 {request === "work-cell" ? "WORK CELL" : request.toUpperCase()}
@@ -3275,6 +3315,7 @@ function App() {
                 type="button"
                 aria-pressed={factoryPresentationRequest === "selection"}
                 data-testid="factory-presentation-selection"
+                title="Focus the selected factory object"
                 onClick={() => setFactoryPresentationRequest("selection")}
               >
                 FOCUS
@@ -3425,7 +3466,7 @@ function App() {
                   accent
                 />
                 <Metric
-                  label="PEAK WIP EQUIV / RAW"
+                  label={<>PEAK WIP <GlossaryTerm term="equiv" /> / RAW</>}
                   value={`${data.metrics.inventoryAccounting.peakWipEquivalentUnits.toFixed(0)} / ${data.metrics.inventoryAccounting.peakRawWipInventory.toFixed(0)}`}
                 />
                 {Object.entries(data.metrics.inventoryAccounting.resources)
@@ -3508,7 +3549,9 @@ function App() {
                   />
                   <Metric
                     label="RELEASE CONTROL / PEAK"
-                    value={`${data.metrics.releaseFlow.control === "conwip" ? `CONWIP ${data.metrics.releaseFlow.maximumWip}↕${data.metrics.releaseFlow.reopenAtWip}` : "OPEN LOOP"} / ${data.metrics.releaseFlow.peakActiveLots}`}
+                    value={data.metrics.releaseFlow.control === "conwip"
+                      ? <><GlossaryTerm term="conwip" /> {data.metrics.releaseFlow.maximumWip}↕{data.metrics.releaseFlow.reopenAtWip} / {data.metrics.releaseFlow.peakActiveLots}</>
+                      : `OPEN LOOP / ${data.metrics.releaseFlow.peakActiveLots}`}
                   />
                   <Metric
                     label="SERVICE AGE / OPENS"
@@ -4025,8 +4068,8 @@ function App() {
         </aside>
       </section>
       <footer className="timeline">
-        <button className="play" onClick={() => setPlaying((value) => !value)}>
-          {playing ? "Ⅱ" : "▶"}
+        <button className="play" type="button" aria-label={playing ? "Pause replay" : "Play replay"} title={playing ? "Pause replay" : "Play replay"} onClick={() => setPlaying((value) => !value)}>
+          {playing ? "Pause" : "Play"}
         </button>
         <button
           onClick={() => {
@@ -4055,6 +4098,9 @@ function App() {
           {[1, 4, 16, 64].map((value) => (
             <button
               className={speed === value ? "active" : ""}
+              type="button"
+              aria-label={`Replay speed ${value} times`}
+              title={`Replay speed ${value}×`}
               onClick={() => setSpeed(value)}
               key={value}
             >

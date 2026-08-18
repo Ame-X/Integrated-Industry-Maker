@@ -657,7 +657,7 @@ export function InvestigationWorkbench({
 
   return <div className="modal-backdrop investigation-backdrop" role="presentation"><section className="investigation-workbench" role="dialog" aria-modal="true" aria-label="Industrial investigation workbench" data-testid="investigation-workbench">
     <header className="investigation-header">
-      <button className="investigation-close" onClick={onClose} aria-label="Close investigations">←</button>
+      <button className="investigation-close" onClick={onClose} aria-label="Close investigations" title="Close investigations">←</button>
       <div><span className="eyebrow">PROJECT-LOCAL REASONING</span><h1>Industrial Investigations</h1><code>{projectTitle} · {projectId}</code></div>
       <div className="investigation-authority"><i /><span>HUMAN / AGENT</span><b>APPEND-ONLY</b></div>
       <div className="workbench-chrome compact">
