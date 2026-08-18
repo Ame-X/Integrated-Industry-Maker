@@ -25,6 +25,7 @@ import {
   recordedReviewCandidateIds,
   resolveInvestigationCandidateReturn,
 } from "./investigation-candidate-return";
+import { KEBAB_ID_PATTERN } from "./kebab-id";
 
 class InvestigationResponseError extends Error {
   constructor(public readonly code: string | null, detail: string) {
@@ -188,7 +189,7 @@ export function CandidateCycleSession({
     {cycleSurface === "author-form" && <form className="candidate-authoring-form" onSubmit={(event) => { void createCandidate(event); }}>
       <p>Author the smallest explicit Blueprint patch that tests this hypothesis. INM derives source and base hashes; it does not generate the intervention.</p>
       <div>
-        <label>CANDIDATE ID<input required pattern="[a-z0-9][a-z0-9-]*" value={candidateId} onChange={(event) => setCandidateId(event.target.value)} placeholder="bounded-industrial-change" /></label>
+        <label>CANDIDATE ID<input required className="kebab-id" pattern={KEBAB_ID_PATTERN} title="Use lowercase letters, digits, and internal hyphens" value={candidateId} onChange={(event) => setCandidateId(event.target.value)} placeholder="bounded-industrial-change" /></label>
         <label>NAME<input required value={candidateName} onChange={(event) => setCandidateName(event.target.value)} placeholder="Bounded industrial change" /></label>
         <label>LOCKED BENCHMARK<select required value={benchmark} onChange={(event) => setBenchmark(event.target.value)}>
           {benchmarks.map((item) => <option value={item.id} key={item.id}>{item.name}{item.locked ? " · LOCKED" : ""}</option>)}
@@ -376,7 +377,7 @@ function ProductionPlanRevisionSession({
         <code>CONTROL {draft.controlRunId} · PLAN {draft.productionPlan.id} {draft.baseProductionPlanHash.slice(0, 12)}</code>
       </div>
       <div className="production-plan-meta">
-        <label>NEW PLAN ID<input required pattern="[a-z0-9][a-z0-9-]*" value={plan.id} onChange={(event) => setPlan({ ...plan, id: event.target.value })} /></label>
+        <label>NEW PLAN ID<input required className="kebab-id" pattern={KEBAB_ID_PATTERN} title="Use lowercase letters, digits, and internal hyphens" value={plan.id} onChange={(event) => setPlan({ ...plan, id: event.target.value })} /></label>
         <label>NAME<input required value={plan.name} onChange={(event) => setPlan({ ...plan, name: event.target.value })} /></label>
       </div>
       <div className="production-plan-schedules">
@@ -826,7 +827,7 @@ export function InvestigationWorkbench({
         >
           <header><span>APPEND REASONING</span><b>EXPLICIT AUTHORSHIP</b></header>
           <div className="investigation-entry-grid">
-            <label>ID<input name="id" required pattern="[a-z0-9][a-z0-9-]*" placeholder="inspection-input-is-empty" /></label>
+            <label>ID<input name="id" required className="kebab-id" pattern={KEBAB_ID_PATTERN} title="Use lowercase letters, digits, and internal hyphens" placeholder="inspection-input-is-empty" /></label>
             <label>AUTHOR<select name="author" defaultValue="human"><option value="human">HUMAN</option><option value="agent">AGENT</option></select></label>
             <label>KIND<select value={entryKind} onChange={(event) => setEntryKind(event.target.value as IndustrialInvestigationEntry["kind"])}><option value="observation">OBSERVATION</option><option value="hypothesis">HYPOTHESIS</option><option value="decision">DECISION</option></select></label>
             <label className="wide">STATEMENT<textarea name="statement" required placeholder="State one observable fact, testable causal claim, or explicit decision." /></label>
@@ -836,8 +837,8 @@ export function InvestigationWorkbench({
             {entryKind === "decision" && <label>DIAGNOSTIC TARGET<select name="targetDiagnosticAnchor" defaultValue=""><option value="">NONE · DECISION DOES NOT ALTER QUEUE</option>{inspection.anchors
               .filter(({ anchor }) => anchor.kind === "diagnostic" || anchor.kind === "factory-observation" || anchor.kind === "run-comparison")
               .map(({ anchor }) => <option key={anchor.id} value={anchor.id}>{anchor.id} · {anchor.kind.toUpperCase()}</option>)}</select></label>}
-            {entryKind === "observation" && <label>CAPTURE CURRENT FACTORY AS<input name="introducedObservationId" pattern="[a-z0-9][a-z0-9-]*" placeholder="post-change-factory" /></label>}
-            {entryKind === "observation" && <label>CAPTURE RUN COMPARISON AS<input name="introducedComparisonId" defaultValue={suggestedComparisonAnchorId} pattern="[a-z0-9][a-z0-9-]*" placeholder="compact-cell-comparison" /></label>}
+            {entryKind === "observation" && <label>CAPTURE CURRENT FACTORY AS<input name="introducedObservationId" className="kebab-id" pattern={KEBAB_ID_PATTERN} title="Use lowercase letters, digits, and internal hyphens" placeholder="post-change-factory" /></label>}
+            {entryKind === "observation" && <label>CAPTURE RUN COMPARISON AS<input name="introducedComparisonId" defaultValue={suggestedComparisonAnchorId} className="kebab-id" pattern={KEBAB_ID_PATTERN} title="Use lowercase letters, digits, and internal hyphens" placeholder="compact-cell-comparison" /></label>}
             {entryKind === "observation" && <label>FROM RUN<input name="introducedComparisonFrom" defaultValue={prefillComparison?.fromRunId ?? ""} placeholder="100-simulate" /></label>}
             {entryKind === "observation" && <label>TO RUN<input name="introducedComparisonTo" defaultValue={prefillComparison?.toRunId ?? ""} placeholder="101-simulate" /></label>}
             <label>INTRODUCE REVIEW AS<input name="introducedAnchorId" defaultValue={suggestedAnchorId} placeholder="metrology-standby-review" /></label>

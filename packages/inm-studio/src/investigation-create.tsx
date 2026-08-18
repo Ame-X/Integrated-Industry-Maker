@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { KEBAB_ID_PATTERN } from "./kebab-id";
 
 const EXAMPLE_IDS = [
   "new-industrial-question",
@@ -50,7 +51,9 @@ export function InvestigationCreateForm({
     <label>ID<input
       name="id"
       required
-      pattern="[a-z0-9][a-z0-9-]*"
+      className="kebab-id"
+      pattern={KEBAB_ID_PATTERN}
+      title="Use lowercase letters, digits, and internal hyphens"
       placeholder={exampleId}
       defaultValue={draftId}
       aria-invalid={Boolean(collision || error)}

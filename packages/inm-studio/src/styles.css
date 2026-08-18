@@ -1358,6 +1358,14 @@ aside { overflow-y: auto; padding: 14px; background: #071014bb; }
 .investigation-create label, .investigation-entry-form label { display: grid; gap: 6px; color: #71836f; font: 7px var(--mono); letter-spacing: .1em; }
 .investigation-create label.wide, .investigation-entry-grid label.wide { grid-column: 1 / -1; }
 .investigation-create input, .investigation-create textarea, .investigation-entry-form input, .investigation-entry-form textarea, .investigation-entry-form select { width: 100%; color: #d7e3d3; border: 1px solid #324b3a; border-radius: 4px; background: #07100c; padding: 10px; font: 10px var(--mono); }
+.investigation-create input.kebab-id:user-invalid,
+.investigation-entry-form input.kebab-id:user-invalid,
+.candidate-authoring-form input.kebab-id:user-invalid,
+.production-plan-session input.kebab-id:user-invalid { border-color: #c4785e; box-shadow: 0 0 0 1px #c4785e80; }
+.investigation-create label:has(input.kebab-id:user-invalid)::after,
+.investigation-entry-form label:has(input.kebab-id:user-invalid)::after,
+.candidate-authoring-form label:has(input.kebab-id:user-invalid)::after,
+.production-plan-session label:has(input.kebab-id:user-invalid)::after { content: "Use lowercase letters, digits, and internal hyphens"; color: #f4b39d; letter-spacing: .04em; }
 .investigation-create textarea, .investigation-entry-form textarea { min-height: 74px; resize: vertical; }
 .investigation-create > button, .investigation-entry-form > button { min-height: 44px; color: #0d180b; border-color: #afd576; background: #afd576; font-weight: 800; }
 .investigation-error { margin: 0 0 14px; padding: 13px 15px; color: #f4b39d; border: 1px solid #6d4436; background: #281711; font: 9px var(--mono); }

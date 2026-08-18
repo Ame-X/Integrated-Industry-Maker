@@ -70,7 +70,7 @@ Investigation-level currentness follows the newest factory-observation or Run-co
 
 ## Reasoning entries
 
-Each entry has one stable kebab-case id, a positive sequence matching its filename, an author kind of `human` or `agent`, a non-empty statement, and zero or more evidence ids available at that sequence. Available evidence is the manifest anchor set plus anchors introduced by the current or preceding entries. The caller names a reviewed Candidate and new anchor id; Core resolves every pinned identity rather than accepting hashes or a verdict from CLI or Studio.
+Each entry has one stable kebab-case id, a positive sequence matching its filename, an author kind of `human` or `agent`, a non-empty statement, and zero or more evidence ids available at that sequence. Studio create, append, and exact-Candidate id inputs project that same rule as a Chromium-valid HTML `pattern` (`[a-z0-9]([a-z0-9]|-)*`); they must not use a trailing hyphen inside a character class, or the browser drops the constraint. Available evidence is the manifest anchor set plus anchors introduced by the current or preceding entries. The caller names a reviewed Candidate and new anchor id; Core resolves every pinned identity rather than accepting hashes or a verdict from CLI or Studio.
 
 V1 entry kinds are:
 
