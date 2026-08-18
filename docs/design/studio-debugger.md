@@ -10,7 +10,7 @@ Studio is a debugger for compiled industrial systems and completed runs plus an 
 
 ## Navigation
 
-The root route presents available projects. Selecting one follows its real `/<project-id>` link and initializes that project as a fresh document boundary before opening its task-oriented Overview. Stable project-qualified routes cover `factory`, `runs`, `catalog`, `analysis`, `experiments`, `designs`, and `investigations`; catalog assets, diagnostics, Factory devices/connections, Benchmarks, Candidate Change Sets, Design Programs, Design Run hashes, Investigation ids, and the exact `runs?from=<id>&to=<id>` pair retain their subject identity in the URL. Navigation inside one project uses real stable destinations while preserving client-side transitions. Catalog, Analysis, Experiments, Design, and Investigation are route-backed surfaces over the underlying view: browser back/reload reconstructs them, while their close button or Escape replaces the surface with its recorded same-project origin (or the project Overview after a direct deep link). A strict valid Design Run hash that no longer satisfies current evidence identity remains readable in its copied URL with exact historical reasons, but it cannot own default selection, continuation, or promotion. Invalid deep links retain their URL and strict error notice. The current Core authority, when present, is the ordinary default route transition. Switching primary destinations replaces an open surface instead of leaving it immediately behind in history. Clearing a Factory object by toggle, empty-scene click, inspector close, or Escape also clears its object URL. The back button returns to the launcher; there is no in-project project switcher. Every data, comparison, investigation, experiment, candidate, and asset request is namespaced under `/api/projects/<project-id>/...` and confined to that project root.
+The HTML document itself paints Studio chrome and a loading state before the bundle runs. Cold session/observe deep-links (`/<project>/designs/<program>` and other project routes) keep that chrome visible while the route catalog or project snapshot loads; missing project data with no error is a loading surface, never a blank `#root` or a false `PROJECT UNAVAILABLE`. React then replaces the boot chrome with the work item. The root route presents available projects. Selecting one follows its real `/<project-id>` link and initializes that project as a fresh document boundary before opening its task-oriented Overview. Stable project-qualified routes cover `factory`, `runs`, `catalog`, `analysis`, `experiments`, `designs`, and `investigations`; catalog assets, diagnostics, Factory devices/connections, Benchmarks, Candidate Change Sets, Design Programs, Design Run hashes, Investigation ids, and the exact `runs?from=<id>&to=<id>` pair retain their subject identity in the URL. Navigation inside one project uses real stable destinations while preserving client-side transitions. Catalog, Analysis, Experiments, Design, and Investigation are route-backed surfaces over the underlying view: browser back/reload reconstructs them, while their close button or Escape replaces the surface with its recorded same-project origin (or the project Overview after a direct deep link). A strict valid Design Run hash that no longer satisfies current evidence identity remains readable in its copied URL with exact historical reasons, but it cannot own default selection, continuation, or promotion. Invalid deep links retain their URL and strict error notice. The current Core authority, when present, is the ordinary default route transition. Switching primary destinations replaces an open surface instead of leaving it immediately behind in history. Clearing a Factory object by toggle, empty-scene click, inspector close, or Escape also clears its object URL. The back button returns to the launcher; there is no in-project project switcher. Every data, comparison, investigation, experiment, candidate, and asset request is namespaced under `/api/projects/<project-id>/...` and confined to that project root.
 
 ## Project orientation API
 
@@ -86,7 +86,9 @@ The Device inspector joins compiled and measured semantics in one local view:
 
 The connection inspector exposes source/target navigation, the exact authored Resource allowlist, effective dispatch policy, each Resource's target kind/coverage unit/Objective depth, physical path/level, explicit loader/line/unloader distances and endpoint Device ids, dispatch and travel clocks, stack limit, live cargo at the selected replay tick, stage assets and power state, measured stage utilization, delivered Resource mix, average in-flight inventory, and blockage. Sorter arms extend from the machine port to the explicit Device anchored at the configured belt endpoint. Both the sorter Device and each real belt cell have picking geometry, so selection does not depend on a visually thin line's raycast tolerance.
 
-Inspectors are navigation and debugging surfaces only. They contain no Blueprint mutation controls and do not change simulation or run state.
+Inspectors are navigation and debugging surfaces only. They contain no Blueprint mutation controls and do not change simulation or run state. Factory world loading is a viewport overlay below the inspector (`replace` when the 3D world has not painted, `aside` when a Device/Connection inspector already shows current compiled/replay tiles). Studio never composites a blocking “Loading world…” string over populated inspector metrics.
+
+Overview and Design project the same industrial vocabulary used by Core and CLI. Hover/focus glossary tooltips give one sentence and a `docs/design/` pointer for `IMMUTABLE RESULT AUTHORITY`, Pareto, guardrail MAX, EQUIV, CONWIP, and setup-campaign. Meaning-bearing secondary copy uses at least 11px and a higher-contrast muted color. Icon-only chrome (back, close, play/pause) carries both an accessible name and a visible label or title. Studio does not rewrite Agent JSON or strip those terms from CLI.
 
 ## Source of truth
 
@@ -97,6 +99,9 @@ Inspectors are navigation and debugging surfaces only. They contain no Blueprint
 - Immutable Run comparison and historical Workbench projection: `packages/inm-core/src/run-comparison.ts`, `packages/inm-core/src/workbench.ts`
 - Project/run data server: `packages/inm-studio/src/server.ts`
 - React/Three UI: `packages/inm-studio/src/main.tsx`
+- First-paint document: `packages/inm-studio/src/studio-document.ts`
+- Human glossary: `packages/inm-studio/src/studio-glossary.tsx`
+- Route/world loading policy: `packages/inm-studio/src/studio-surface-state.ts`
 - Investigation UI: `packages/inm-studio/src/investigation-workbench.tsx`
 - Factory presentation policy: `packages/inm-studio/src/factory-presentation.ts`
 - Project-scoped selection state: `packages/inm-studio/src/selection.ts`
@@ -105,6 +110,7 @@ Inspectors are navigation and debugging surfaces only. They contain no Blueprint
 ## Verification
 
 ```bash
+bun test packages/inm-studio/src/studio-document.test.ts packages/inm-studio/src/studio-surface-state.test.ts packages/inm-studio/src/studio-glossary.test.tsx
 bun test packages/inm-studio
 bun run inm studio serve examples/ironworks --port 4178 --no-open
 ```
@@ -119,6 +125,9 @@ Run-comparison QA additionally opens the copied `100-simulate → 101-simulate` 
 - Add new industrial semantics to compiled/analysis data before rendering them.
 - Keep equipment profiles generic and asset-selected; never infer project appearance from an asset id.
 - Preserve stable project URLs and project-qualified asset requests.
+- Paint Studio chrome plus a loading state on the first HTML and first React frame of every project deep-link.
+- Keep Factory world loading below an already-populated inspector.
+- Keep industrial terms and give them a one-sentence Studio glossary landing pad.
 - Test empty projects/runs and avoid writing a baseline on view.
 - Validate visual changes in an actual browser.
 

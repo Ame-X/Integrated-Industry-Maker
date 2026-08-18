@@ -65,6 +65,7 @@ import {
 } from "@inm/core";
 import { StudioOperationRegistry } from "./operation-registry";
 import { completedProjectRefresh, projectRefreshProbePath } from "./evidence-watch";
+import { studioDocumentHtml } from "./studio-document";
 import { studioWatchMessage } from "./watch-protocol";
 
 const { values, positionals } = parseArgs({
@@ -639,7 +640,7 @@ function errorResponse(error: unknown): Response {
 
 const WATCH_TOPIC = "studio:watch";
 const startedAt = new Date().toISOString();
-const html = `<!doctype html><html><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="theme-color" content="#071014"/><title>INM Studio</title><link rel="stylesheet" href="/main.css"/></head><body><div id="root"></div><script type="module" src="/main.js"></script></body></html>`;
+const html = studioDocumentHtml();
 
 const server = Bun.serve({
   hostname: "127.0.0.1",
