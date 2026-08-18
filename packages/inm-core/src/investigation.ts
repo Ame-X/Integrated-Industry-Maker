@@ -546,7 +546,14 @@ export async function loadIndustrialInvestigationManifest(
   projectDir: string,
   investigationId: string,
 ): Promise<IndustrialInvestigationManifest> {
-  return parseManifest(await readJson(manifestPath(projectDir, investigationId)), investigationId);
+  const path = manifestPath(projectDir, investigationId);
+  if (!await pathExists(path)) {
+    throw new IndustrialInvestigationError(
+      "investigation.missing",
+      `Investigation '${investigationId}' is not in this project`,
+    );
+  }
+  return parseManifest(await readJson(path), investigationId);
 }
 
 async function listEntryFiles(projectDir: string, investigationId: string): Promise<string[]> {

@@ -312,7 +312,14 @@ function parseCandidateChangeSet(value: unknown, candidateId: string): Candidate
 }
 
 export async function loadCandidateChangeSet(projectDir: string, candidateId: string): Promise<CandidateChangeSet> {
-  return parseCandidateChangeSet(await readJson(candidatePath(projectDir, candidateId)), candidateId);
+  const path = candidatePath(projectDir, candidateId);
+  if (!await pathExists(path)) {
+    throw new CandidateChangeSetError(
+      "candidate.missing",
+      `Candidate '${candidateId}' is not in this project`,
+    );
+  }
+  return parseCandidateChangeSet(await readJson(path), candidateId);
 }
 
 export async function writeCandidateChangeSet(projectDir: string, candidate: CandidateChangeSet): Promise<string> {
