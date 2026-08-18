@@ -4,6 +4,7 @@ import { CadenceControlEvidence } from "./cadence-control-evidence";
 import { ScoreBreakdownDetails } from "./score-breakdown";
 import { cancelStudioOperation, followStudioOperation, listStudioOperations, readStudioOperation, startStudioOperation } from "./studio-operation-client";
 import { isTerminalOperationExecution, type OperationExecutionSnapshot } from "@inm/core/operation-execution";
+import { designProgramCountLabel } from "./workbench-list-chrome";
 
 class DesignResponseError extends Error {
   constructor(public readonly code: string | null, public readonly detail: string) {
@@ -389,8 +390,8 @@ export function DesignWorkbench({
         <div><span className="eyebrow">HUMAN + AI DESIGN LOOP</span><h2>Factory design programs</h2><p>Bounded proposals · locked multi-case evidence · explicit Candidate handoff</p></div>
         <button className="icon-button" aria-label="Close design workbench" onClick={onClose}>×</button>
       </header>
-      <aside className="design-program-list" aria-label="Project Design Programs">
-        <div className="design-list-title"><span>PROJECT-LOCAL PROGRAMS</span><b>{programs.length}</b></div>
+      <aside className="design-program-list" aria-label={`Project Design Programs · ${designProgramCountLabel(programs.length)}`}>
+        <div className="design-list-title"><span>PROJECT-LOCAL PROGRAMS</span><b>{designProgramCountLabel(programs.length)}</b></div>
         {programs.map((program) => <button key={program.id} className={program.id === selectedProgramId ? "selected" : ""} data-testid={`design-program-${program.id}`} onClick={() => onSelectProgram(program.id)}>
           <strong>{program.name}</strong><code>{program.id}</code><span>{focusDetail(program).title} · {program.budget.maxCandidates} MAX · {program.frontier.maximumAlternativeBranches} ALT · {program.locked ? "LOCKED" : "UNLOCKED"}</span>
         </button>)}
