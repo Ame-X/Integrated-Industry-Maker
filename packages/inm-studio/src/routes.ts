@@ -43,12 +43,39 @@ export const designPath = (projectId: string, programId?: string, runId?: string
 export const investigationPath = (projectId: string, investigationId?: string) =>
   `${projectPath(projectId)}/investigations${investigationId ? `/${encodeURIComponent(investigationId)}` : ""}`;
 
+export function projectLocation(pathname = window.location.pathname, search = window.location.search): string {
+  return `${pathname}${search}`;
+}
+
 export function overlayReturnPath(projectId: string, state: unknown): string | null {
   if (!state || typeof state !== "object" || !("inmOverlayFrom" in state)) return null;
   const value = (state as { inmOverlayFrom?: unknown }).inmOverlayFrom;
   if (typeof value !== "string") return null;
   const root = projectPath(projectId);
-  return value === root || value.startsWith(`${root}/`) ? value : null;
+  const pathOnly = value.split(/[?#]/, 1)[0] ?? value;
+  return pathOnly === root || pathOnly.startsWith(`${root}/`) ? value : null;
+}
+
+export function overlayClosePath(
+  projectId: string,
+  view: StudioView,
+  state: unknown,
+  subject?: {
+    experimentId?: string | null;
+    designProgramId?: string | null;
+    investigationId?: string | null;
+    diagnosticId?: string | null;
+    assetKind?: AssetKind | null;
+  },
+): string {
+  const from = overlayReturnPath(projectId, state);
+  if (from) return from;
+  if (view === "designs" && subject?.designProgramId) return designPath(projectId);
+  if (view === "experiments" && subject?.experimentId) return experimentPath(projectId);
+  if (view === "investigations" && subject?.investigationId) return investigationPath(projectId);
+  if (view === "analysis" && subject?.diagnosticId) return analysisPath(projectId);
+  if (view === "catalog" && subject?.assetKind) return catalogPath(projectId);
+  return projectPath(projectId);
 }
 
 export function studioRoute(pathname = window.location.pathname): StudioRoute {

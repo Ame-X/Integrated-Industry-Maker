@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { analysisPath, catalogPath, designPath, experimentPath, factoryObjectPath, factoryRunId, investigationPath, overlayReturnPath, projectPath, requiresFullProjectData, runComparisonIds, runComparisonPath, studioRoute, viewPath } from "./routes";
+import { analysisPath, catalogPath, designPath, experimentPath, factoryObjectPath, factoryRunId, investigationPath, overlayClosePath, overlayReturnPath, projectLocation, projectPath, requiresFullProjectData, runComparisonIds, runComparisonPath, studioRoute, viewPath } from "./routes";
 
 test("Studio builds and parses every stable project-qualified route", () => {
   const cases = [
@@ -67,9 +67,23 @@ test("reload, back, and forward reconstruct route state without browser-only aut
 test("route-backed surfaces return only to a path owned by the same project", () => {
   expect(overlayReturnPath("memory-fab", { inmOverlayFrom: "/memory-fab" })).toBe("/memory-fab");
   expect(overlayReturnPath("memory-fab", { inmOverlayFrom: "/memory-fab/factory/devices/furnace-1" })).toBe("/memory-fab/factory/devices/furnace-1");
+  expect(overlayReturnPath("memory-fab", { inmOverlayFrom: "/memory-fab/factory?run=114-simulate" })).toBe("/memory-fab/factory?run=114-simulate");
   expect(overlayReturnPath("memory-fab", { inmOverlayFrom: "/memory-fab-other" })).toBeNull();
   expect(overlayReturnPath("memory-fab", { inmOverlayFrom: "/ironworks" })).toBeNull();
   expect(overlayReturnPath("memory-fab", null)).toBeNull();
+});
+
+test("overlay close restores the previous project place or the matching tab", () => {
+  expect(overlayClosePath("memory-fab", "analysis", { inmOverlayFrom: "/memory-fab/factory?run=114-simulate" }))
+    .toBe("/memory-fab/factory?run=114-simulate");
+  expect(overlayClosePath("memory-fab", "designs", null, { designProgramId: "burn-in-changeover-convergence" }))
+    .toBe("/memory-fab/designs");
+  expect(overlayClosePath("memory-fab", "analysis", null)).toBe("/memory-fab");
+  expect(overlayClosePath("memory-fab", "experiments", null, { experimentId: "greenfield-dram-design" }))
+    .toBe("/memory-fab/experiments");
+  expect(overlayClosePath("memory-fab", "investigations", null, { investigationId: "source-lot-back-end-service" }))
+    .toBe("/memory-fab/investigations");
+  expect(projectLocation("/memory-fab/factory", "?run=114-simulate")).toBe("/memory-fab/factory?run=114-simulate");
 });
 
 test("direct Experiment, Design, and Investigation routes use lightweight project surfaces", () => {

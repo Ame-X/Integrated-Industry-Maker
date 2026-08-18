@@ -43,6 +43,34 @@ function anchorTitle(anchor: InvestigationEvidenceAnchor): string {
   return `COMMISSIONED DESIGN · ${anchor.candidateId}`;
 }
 
+export function investigationRepairTargets(inspection: IndustrialInvestigationInspection) {
+  return inspection.anchors.filter((item) => item.state === "missing" || item.state === "invalid");
+}
+
+export function investigationRepairRoute(inspection: IndustrialInvestigationInspection): string {
+  return investigationRepairTargets(inspection)[0]?.navigation.studioRoute
+    ?? inspection.handoff.nextAction.studioRoute;
+}
+
+export function investigationRepairStatement(
+  item: IndustrialInvestigationInspection["anchors"][number],
+): string {
+  const anchor = item.anchor;
+  if (anchor.kind === "run-comparison") {
+    return `Open the exact comparison ${anchor.from.runId} → ${anchor.to.runId}. Re-bind both Runs if identity moved, or drop this invalid comparison claim. Do not author a new factory claim on a blank form.`;
+  }
+  if (anchor.kind === "design-lineage") {
+    return `Open Design Program ${anchor.programId} and the excluded run. Produce current evidence with a bounded NEW RUN, or drop this commissioned-lineage claim.`;
+  }
+  if (anchor.kind === "candidate-review") {
+    return `Open Candidate ${anchor.candidateId} and re-bind the exact review receipt, or drop this invalid review claim.`;
+  }
+  if (anchor.kind === "operating-run" || anchor.kind === "factory-observation") {
+    return `Re-bind this Investigation to a current compatible operating Run, or drop the invalid operating claim. The append-only chain stays visible.`;
+  }
+  return `Re-bind or drop this ${item.state} ${anchor.kind.replaceAll("-", " ")} claim. A blank authoring form is not repair.`;
+}
+
 function entryDetail(entry: IndustrialInvestigationEntry): string | null {
   if (entry.kind === "hypothesis") return `INTERVENTION · ${(entry.intervention ?? "blueprint").toUpperCase()} · EXPECTED · ${entry.expectedEffect}`;
   if (entry.kind === "decision") return `DISPOSITION · ${entry.disposition.toUpperCase()}${entry.target ? ` · DIAGNOSTIC TARGET · ${entry.target.anchorId}` : ""}`;
@@ -400,12 +428,14 @@ function ProductionPlanRevisionSession({
 
 export function InvestigationWorkbench({
   projectId,
+  projectTitle,
   selectedId,
   refreshRevision,
   onSelect,
   onClose,
 }: {
   projectId: string;
+  projectTitle: string;
   selectedId: string | null;
   refreshRevision: number;
   onSelect: (investigationId: string | null) => void;
@@ -628,11 +658,14 @@ export function InvestigationWorkbench({
   return <div className="modal-backdrop investigation-backdrop" role="presentation"><section className="investigation-workbench" role="dialog" aria-modal="true" aria-label="Industrial investigation workbench" data-testid="investigation-workbench">
     <header className="investigation-header">
       <button className="investigation-close" onClick={onClose} aria-label="Close investigations">←</button>
-      <div><span className="eyebrow">PROJECT-LOCAL REASONING</span><h1>Industrial Investigations</h1><code>{projectId}</code></div>
+      <div><span className="eyebrow">PROJECT-LOCAL REASONING</span><h1>Industrial Investigations</h1><code>{projectTitle} · {projectId}</code></div>
       <div className="investigation-authority"><i /><span>HUMAN / AGENT</span><b>APPEND-ONLY</b></div>
-      <button className="investigation-new" onClick={() => setCreateOpen((value) => !value)}>
-        {createOpen ? "CANCEL" : "+ NEW INVESTIGATION"}
-      </button>
+      <div className="workbench-chrome compact">
+        <button className="workbench-back" type="button" data-testid="investigation-back" onClick={onClose}>Back to {projectTitle}</button>
+        <button className="investigation-new" onClick={() => setCreateOpen((value) => !value)}>
+          {createOpen ? "CANCEL" : "+ NEW INVESTIGATION"}
+        </button>
+      </div>
     </header>
 
     <aside className="investigation-list">
@@ -698,13 +731,25 @@ export function InvestigationWorkbench({
             </small>}
           </div>
           <div>
-            <a href={inspection.handoff.nextAction.studioRoute}>{inspection.handoff.nextAction.actionLabel} →</a>
+            <a href={inspection.handoff.phase === "repair-evidence" ? investigationRepairRoute(inspection) : inspection.handoff.nextAction.studioRoute} data-testid="investigation-review-evidence">{inspection.handoff.nextAction.actionLabel} →</a>
             <code>{inspection.handoff.nextAction.argv.join(" ")}</code>
             {inspection.handoff.authorship && <small>
               REQUIRED · {inspection.handoff.authorship.requiredFields.join(" · ")}
             </small>}
           </div>
         </section>
+
+        {inspection.handoff.phase === "repair-evidence" && <section className="investigation-repair" id="investigation-repair" data-testid="investigation-repair">
+          <header><span>STATED REPAIR</span><b>{investigationRepairTargets(inspection).length} BROKEN ANCHOR{investigationRepairTargets(inspection).length === 1 ? "" : "S"}</b></header>
+          <p>REVIEW EVIDENCE opens the first broken comparison, run, Candidate, or Design result. Re-bind selection, drop the invalid claim, or produce current Design evidence. A blank authoring form is not repair.</p>
+          <div>{investigationRepairTargets(inspection).map((item) => <article key={item.anchor.id}>
+            <span className="anchor-state"><i />{item.state.toUpperCase()}</span>
+            <strong>{anchorTitle(item.anchor)}</strong>
+            <p>{item.message}</p>
+            <p>{investigationRepairStatement(item)}</p>
+            <div><a href={item.navigation.studioRoute}>OPEN BROKEN EVIDENCE →</a><code>{item.navigation.argv.join(" ")}</code></div>
+          </article>)}</div>
+        </section>}
 
         <CandidateCycleSession
           projectId={projectId}
@@ -755,7 +800,7 @@ export function InvestigationWorkbench({
             : "The comparison remains read-only until you append an authored observation. Core will derive and verify both Run identities, the deterministic comparison hash, and the TO operating context."}</p>
         </section>}
 
-        <form
+        {inspection.handoff.phase !== "repair-evidence" && <form
           className="investigation-entry-form"
           id="investigation-authoring"
           key={`${returnCandidateId ?? "ordinary-entry"}:${returnedComparison?.fromRunId ?? "no-from"}:${returnedComparison?.toRunId ?? "no-to"}:${returnAlreadyRecorded || comparisonAlreadyRecorded ? "recorded" : "new"}`}
@@ -787,7 +832,7 @@ export function InvestigationWorkbench({
             defaultChecked={inspection.handoff.evidenceIds.includes(anchor.id)}
           />{anchor.id}</label>)}</fieldset>
           <button disabled={loading} type="submit">{loading ? "VERIFYING…" : "APPEND TO HASH CHAIN"}</button>
-        </form>
+        </form>}
       </div>}
     </div>
   </section></div>;
