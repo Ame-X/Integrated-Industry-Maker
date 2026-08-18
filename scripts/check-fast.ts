@@ -21,6 +21,8 @@ const checks: Check[] = [
       "packages/inm-cli/src/execution.test.ts",
       "packages/inm-studio/src/design-workbench.test.ts",
       "packages/inm-studio/src/factory-presentation.test.ts",
+      "packages/inm-studio/src/investigation-authoring-hash.test.ts",
+      "packages/inm-studio/src/investigation-workbench.test.tsx",
       "packages/inm-studio/src/operation-registry.test.ts",
       "packages/inm-studio/src/routes.test.ts",
       "packages/inm-studio/src/selection.test.ts",

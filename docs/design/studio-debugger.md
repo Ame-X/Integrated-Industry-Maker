@@ -36,6 +36,8 @@ The workbench lists project-local locked Benchmarks and Candidate Change Sets, d
 
 `/<project>/investigations` lists compact project-local inquiries; `/<project>/investigations/<id>` reopens one exact [[docs/design/industrial-investigations]] chain without loading dense Factory replay data. The workbench shows the question and selection, manifest identity, current Core handoff, current/historical/missing/invalid evidence anchors, exact CLI and Studio evidence navigation, immutable observation/hypothesis/decision entries, and explicit create/append forms.
 
+The append form is `#investigation-authoring`. Core next-action CTAs (`REVIEW EVIDENCE`, `AUTHOR OBSERVATION`, `FORM HYPOTHESIS`) and copied `/<project>/investigations/<id>#investigation-authoring` URLs use that fragment. The form is painted only after the async inspection fetch, and Studio's dialog pane — not the `overflow: hidden` document — is the scroll container, so native hash navigation is not the authority. After the inspection commits, Studio retries fragment reveal: it scrolls `#investigation-authoring` into the dialog pane and focuses the first field. The same retry runs on `hashchange` and on a click of any `#investigation-authoring` CTA, including when the hash is already present.
+
 Creating freezes current compatible evidence. Appending requires a chosen human/Agent author and kind; hypothesis and decision fields enforce their additional expected-effect or disposition boundary. The form may name one reviewed Candidate plus a new evidence-anchor id, capture the current factory observation, or capture the exact Run pair supplied by the comparison route; those modes are mutually exclusive and only an observation may introduce operating evidence. Core resolves the Candidate receipt or Run identities, comparison hash, TO context, and diagnostic, and the introducing entry may cite the new anchor immediately. The server delegates every write and currentness check to Core, then returns the complete shared inspection projection. Opening, reloading, selecting, or following an evidence link never manufactures prose or edits industrial state.
 
 ## Project-local catalog
@@ -98,6 +100,7 @@ Inspectors are navigation and debugging surfaces only. They contain no Blueprint
 - Project/run data server: `packages/inm-studio/src/server.ts`
 - React/Three UI: `packages/inm-studio/src/main.tsx`
 - Investigation UI: `packages/inm-studio/src/investigation-workbench.tsx`
+- Investigation authoring hash reveal: `packages/inm-studio/src/investigation-authoring-hash.ts`
 - Factory presentation policy: `packages/inm-studio/src/factory-presentation.ts`
 - Project-scoped selection state: `packages/inm-studio/src/selection.ts`
 - Styling: `packages/inm-studio/src/styles.css`
@@ -111,7 +114,7 @@ bun run inm studio serve examples/ironworks --port 4178 --no-open
 
 Browser QA should verify `/`, the project Overview, direct/reloaded/back-forward `factory`, `runs`, `catalog`, `analysis`, experiment, Candidate, Design, and Investigation routes, diagnostic/asset/factory-object/evidence-anchor deep links, Investigation currentness and reasoning layout, proposal preview/verdict/patch, two-step write confirmation without triggering it on checked-in examples, catalog/diagnostic filtering, run selection, timeline controls, direct Device/belt-cell selection, Device-to-connection and connection-to-Device navigation, replay-tick telemetry, physical port contracts, buffer partitions, responsive inspector layout, and console errors. API tests on temporary projects must cover Investigation create/append/reopen, actual Candidate apply, stale rejection, and no preview writes. Merely confirming that the HTTP server responds does not prove the UI.
 
-Run-comparison QA additionally opens the copied `100-simulate → 101-simulate` memory-fab route, confirms its exact deltas and `etch-1 → probe-1` queue leader, follows one changed subject to `?run=100-simulate` and `?run=101-simulate`, and verifies each Factory Blueprint hash, observation brief, and selected inspector remain bound to that Run.
+Run-comparison QA additionally opens the copied `100-simulate → 101-simulate` memory-fab route, confirms its exact deltas and `etch-1 → probe-1` queue leader, follows one changed subject to `?run=100-simulate` and `?run=101-simulate`, and verifies each Factory Blueprint hash, observation brief, and selected inspector remain bound to that Run. Opening `/<project>/investigations/<id>#investigation-authoring` or clicking **REVIEW EVIDENCE →** after the inspection loads must land on the append form without a manual dialog scroll.
 
 ## Change checklist
 
@@ -121,6 +124,7 @@ Run-comparison QA additionally opens the copied `100-simulate → 101-simulate` 
 - Preserve stable project URLs and project-qualified asset requests.
 - Test empty projects/runs and avoid writing a baseline on view.
 - Validate visual changes in an actual browser.
+- `#investigation-authoring` must be retried after the Investigation fetch; do not rely on the browser's first native hash scroll.
 
 ## Known next gaps
 

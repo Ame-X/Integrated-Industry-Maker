@@ -12,6 +12,11 @@ import {
   followStudioOperation,
   startStudioOperation,
 } from "./studio-operation-client";
+import {
+  documentInvestigationAuthoringRoot,
+  isInvestigationAuthoringHash,
+  revealInvestigationAuthoring,
+} from "./investigation-authoring-hash";
 
 class InvestigationResponseError extends Error {
   constructor(public readonly code: string | null, detail: string) {
@@ -488,6 +493,27 @@ export function InvestigationWorkbench({
     if (selectedId) void loadSelected(selectedId);
     else setInspection(null);
   }, [loadSelected, refreshRevision, selectedId]);
+
+  useEffect(() => {
+    if (!inspection) return;
+    const reveal = () => revealInvestigationAuthoring(documentInvestigationAuthoringRoot());
+    const frame = requestAnimationFrame(reveal);
+    const onHashChange = () => reveal();
+    const onClick = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const link = target.closest("a");
+      if (!link || !isInvestigationAuthoringHash(link.getAttribute("href") ?? "")) return;
+      queueMicrotask(reveal);
+    };
+    window.addEventListener("hashchange", onHashChange);
+    document.addEventListener("click", onClick);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", onHashChange);
+      document.removeEventListener("click", onClick);
+    };
+  }, [inspection]);
 
   const create = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
