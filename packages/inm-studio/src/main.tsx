@@ -13,6 +13,7 @@ import { ExperimentWorkbench } from "./experiment-workbench";
 import { DesignWorkbench } from "./design-workbench";
 import { InvestigationWorkbench } from "./investigation-workbench";
 import { parseStudioWatchMessage } from "./watch-protocol";
+import { filterCatalogItems, selectCatalogAsset } from "./catalog-selection";
 
 type Status = "idle" | "sleeping" | "waiting-input" | "processing" | "blocked-output" | "unpowered" | "failed";
 type StudioSupervisorStatus = {
@@ -1754,9 +1755,8 @@ function AssetBrowser({ data, initialKind = "devices", initialId, onNavigate, on
   const [search, setSearch] = useState("");
   const baseItems: Array<DeviceCatalogAsset | ResourceCatalogAsset | ProcessCatalogAsset | RouteCatalogAsset> = kind === "devices" ? data.assets.devices : kind === "resources" ? data.assets.resources : kind === "processes" ? data.assets.processes : data.assets.routes;
   const [selectedId, setSelectedId] = useState(initialId ?? baseItems[0]?.id ?? "");
-  const query = search.trim().toLowerCase();
-  const items = query ? baseItems.filter((asset) => `${asset.id} ${asset.name} ${asset.description} ${asset.tags.join(" ")}`.toLowerCase().includes(query)) : baseItems;
-  const selected = items.find((asset) => asset.id === selectedId) ?? items[0] ?? baseItems[0];
+  const items = filterCatalogItems(baseItems, search);
+  const selected = selectCatalogAsset(items, selectedId);
 
   useEffect(() => { setKind(initialKind); }, [initialKind]);
   useEffect(() => { if (initialId) setSelectedId(initialId); }, [initialId]);
@@ -1796,6 +1796,7 @@ function AssetBrowser({ data, initialKind = "devices", initialId, onNavigate, on
           {!items.length && <div className="asset-list-empty">NO MATCHING PROJECT ASSETS</div>}
         </div>
         <article className="asset-detail">
+          {!selected && <div className="asset-detail-empty">NO MATCHING PROJECT ASSETS</div>}
           {selected && <>
             <div className="asset-hero"><AssetGlyph projectId={data.projectId} asset={selected} /><div><span className="asset-type">{selected.type}</span><h3>{selected.name}</h3><code>{selected.id}</code></div></div>
             <p className="asset-description">{selected.description}</p>
