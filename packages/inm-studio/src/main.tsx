@@ -13,6 +13,14 @@ import { ExperimentWorkbench } from "./experiment-workbench";
 import { DesignWorkbench } from "./design-workbench";
 import { InvestigationWorkbench } from "./investigation-workbench";
 import { parseStudioWatchMessage } from "./watch-protocol";
+import {
+  compareSelectionState,
+  comparisonMatchesSelection,
+  extraCompareRunOptions,
+  humanCompareRejection,
+  isUnknownCompatibleRunError,
+  requestedRunFromUnknownError,
+} from "./run-identity-state";
 
 type Status = "idle" | "sleeping" | "waiting-input" | "processing" | "blocked-output" | "unpowered" | "failed";
 type StudioSupervisorStatus = {
@@ -728,6 +736,7 @@ interface StudioData {
     analysisHash: string;
   }>;
   selectedRun: string | null;
+  unknownRequestedRun?: string | null;
   runs: Array<{ name: string; score: number; decision: string; blueprint: string; resultHash: string }>;
 }
 
@@ -2054,6 +2063,89 @@ function ProjectLoading({ projectId, onBack }: { projectId: string; onBack: () =
   return <div className="route-state"><div className="route-mark">INM</div><span>OPENING PROJECT</span><strong>{projectId}</strong><div className="loading-bar"><i /></div><button onClick={onBack}>← PROJECTS</button></div>;
 }
 
+function UnknownRunNotice({
+  projectId,
+  requestedRun,
+  fallbackRun,
+  onClearQuery,
+  onUseFallback,
+  onOpenRuns,
+  onBackToProject,
+}: {
+  projectId: string;
+  requestedRun: string;
+  fallbackRun?: string | null;
+  onClearQuery: () => void;
+  onUseFallback?: () => void;
+  onOpenRuns: () => void;
+  onBackToProject: () => void;
+}) {
+  return <section className="unknown-run-notice" role="status" data-testid="unknown-run-notice">
+    <div>
+      <span>UNKNOWN RUN</span>
+      <h2>This project has no completed run named <code>{requestedRun}</code></h2>
+      <p>{projectId} is still open. Clear the run from the address, pick a completed run, or return to Overview. This is not a missing project.</p>
+    </div>
+    <nav>
+      <button type="button" data-testid="unknown-run-clear" onClick={onClearQuery}>Clear run from address</button>
+      {fallbackRun && onUseFallback && <button type="button" data-testid="unknown-run-use-current" onClick={onUseFallback}>Use current run {fallbackRun}</button>}
+      <button type="button" data-testid="unknown-run-open-runs" onClick={onOpenRuns}>Open Runs</button>
+      <button type="button" data-testid="unknown-run-back-project" onClick={onBackToProject}>Back to project</button>
+    </nav>
+  </section>;
+}
+
+function ProjectIdentityHeader({
+  indexName,
+  projectId,
+  projectName,
+  view,
+  onBack,
+  onNavigate,
+}: {
+  indexName: string;
+  projectId: string;
+  projectName: string;
+  view: StudioView;
+  onBack: () => void;
+  onNavigate: (view: StudioView) => void;
+}) {
+  const tabs: Array<{ view: StudioView; label: string }> = [
+    { view: "overview", label: "OVERVIEW" },
+    { view: "factory", label: "FACTORY" },
+    { view: "runs", label: "RUNS" },
+    { view: "designs", label: "DESIGN" },
+    { view: "investigations", label: "INVESTIGATE" },
+    { view: "experiments", label: "EXPERIMENTS" },
+    { view: "analysis", label: "ANALYSIS" },
+    { view: "catalog", label: "CATALOG" },
+  ];
+  const destination = (target: StudioView) => target === "overview" ? projectPath(projectId)
+    : target === "catalog" ? catalogPath(projectId)
+      : target === "analysis" ? analysisPath(projectId)
+        : target === "designs" ? designPath(projectId)
+        : target === "investigations" ? investigationPath(projectId)
+        : target === "experiments" ? experimentPath(projectId)
+          : target === "factory" ? factoryObjectPath(projectId)
+            : viewPath(projectId, "runs");
+  return <header className="project-header">
+    <div className="header-project">
+      <a className="back-button" href="/" onClick={(event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault(); onBack();
+      }} aria-label="Back to projects">←</a>
+      <div className="mark">INM</div>
+      <div><div className="breadcrumb"><span>{indexName}</span><b>/</b><code>{projectId}</code></div><h1>{projectName}</h1></div>
+    </div>
+    <nav className="project-nav" aria-label="Project workbench">
+      {tabs.map((tab) => <a href={destination(tab.view)} key={tab.view} data-testid={`view-${tab.view}`} aria-current={view === tab.view ? "page" : undefined} className={view === tab.view ? "active" : ""} onClick={(event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault(); onNavigate(tab.view);
+      }} title={tab.label}>{tab.label}</a>)}
+    </nav>
+  </header>;
+}
+
 function ProjectHeader({ indexName, data, overview, view, loading, selectedRun, onBack, onNavigate, onRefresh }: {
   indexName: string;
   data: StudioData;
@@ -2499,9 +2591,24 @@ function RunsOverview({
     setFromRunId(comparisonIds.fromRunId ?? previousRun);
     setToRunId(comparisonIds.toRunId ?? newestRun);
   }, [comparisonIds.fromRunId, comparisonIds.toRunId, newestRun, previousRun]);
+  const knownRunIds = snapshot.runs.map((run) => run.id);
+  const selection = compareSelectionState({ fromRunId, toRunId, knownRunIds });
+  const extraOptions = extraCompareRunOptions([fromRunId, toRunId], knownRunIds);
+  const compareOptions = [...extraOptions, ...[...snapshot.runs].reverse().map((run) => run.id)];
+  const runLabel = (runId: string) => {
+    const run = snapshot.runs.find((item) => item.id === runId);
+    return run ? `${run.id} · ${run.score.toFixed(3)}` : `${runId} · not a completed run`;
+  };
   const changedLosses = comparison?.losses.buckets.filter((bucket) =>
     Math.abs(bucket.scoreDelta) > 1e-12 || bucket.leadingContributorChanged) ?? [];
-  const canCompare = Boolean(fromRunId && toRunId && fromRunId !== toRunId);
+  const canCompare = selection.canCompare;
+  const comparisonCurrent = comparisonMatchesSelection(
+    comparison ? { fromId: comparison.from.run.id, toId: comparison.to.run.id } : null,
+    fromRunId,
+    toRunId,
+  );
+  const showComparison = Boolean(comparison && comparisonCurrent);
+  const showStaleComparison = Boolean(comparison && !comparisonCurrent && selection.canCompare);
   const fromMetrics = comparison?.from.metrics;
   const toMetrics = comparison?.to.metrics;
   const productionIntentReduced = comparison?.intervention.kind === "production-plan"
@@ -2519,14 +2626,23 @@ function RunsOverview({
     <header><span className="eyebrow">IMMUTABLE EVIDENCE</span><h2>Simulation runs</h2><p>Every result is reconstructed from exact project artifacts; browser memory and the current editable Blueprint are not evidence authority.</p></header>
     {snapshot.runs.length >= 2 && <section className="run-compare-workbench" aria-label="Compare immutable runs">
       <form onSubmit={(event) => { event.preventDefault(); if (canCompare) onCompare(fromRunId, toRunId); }}>
-        <div><label htmlFor="compare-from-run">FROM · CONTROL</label><select id="compare-from-run" value={fromRunId} onChange={(event) => setFromRunId(event.target.value)}>{[...snapshot.runs].reverse().map((run) => <option key={run.id} value={run.id}>{run.id} · {run.score.toFixed(3)}</option>)}</select></div>
+        <div><label htmlFor="compare-from-run">FROM · CONTROL</label><select id="compare-from-run" value={fromRunId} onChange={(event) => setFromRunId(event.target.value)}>{compareOptions.map((runId) => <option key={`from-${runId}`} value={runId}>{runLabel(runId)}</option>)}</select></div>
         <span aria-hidden="true">→</span>
-        <div><label htmlFor="compare-to-run">TO · INTERVENTION</label><select id="compare-to-run" value={toRunId} onChange={(event) => setToRunId(event.target.value)}>{[...snapshot.runs].reverse().map((run) => <option key={run.id} value={run.id}>{run.id} · {run.score.toFixed(3)}</option>)}</select></div>
-        <button type="submit" disabled={!canCompare || comparisonLoading}>{comparisonLoading ? "VERIFYING…" : fromRunId === toRunId ? "CHOOSE TWO RUNS" : "COMPARE EXACT EVIDENCE"}</button>
+        <div><label htmlFor="compare-to-run">TO · INTERVENTION</label><select id="compare-to-run" value={toRunId} onChange={(event) => setToRunId(event.target.value)}>{compareOptions.map((runId) => <option key={`to-${runId}`} value={runId}>{runLabel(runId)}</option>)}</select></div>
+        <div className="run-compare-action">
+          <button type="submit" disabled={!canCompare || comparisonLoading} aria-disabled={!canCompare || comparisonLoading} title={selection.reason ?? undefined} data-testid="compare-submit">
+            {comparisonLoading ? "VERIFYING…" : !canCompare ? (selection.block?.kind === "same-run" ? "SAME RUN" : "CANNOT COMPARE") : "COMPARE EXACT EVIDENCE"}
+          </button>
+          {selection.reason && <p className="run-compare-blocked" role="status" data-testid="compare-blocked-reason">{selection.reason}</p>}
+        </div>
       </form>
       <p>Compatibility is verified from saved execution identities, Scenario duration, seed, catalogs, and each Run’s own Blueprint—not from adjacency or current source.</p>
-      {comparisonError && <div className="run-comparison-error" role="alert"><b>COMPARISON REJECTED</b><span>{comparisonError}</span></div>}
-      {comparison && fromMetrics && toMetrics && <div className="run-comparison-result" data-testid="run-comparison-result">
+      {comparisonError && <div className="run-comparison-error" role="alert"><b>CANNOT COMPARE</b><span>{comparisonError}</span></div>}
+      {showStaleComparison && <div className="run-comparison-stale" role="status" data-testid="run-comparison-stale">
+        <b>NOT CURRENT</b>
+        <span>The evidence below is {comparison!.from.run.id} → {comparison!.to.run.id}. FROM / TO now name a different pair. Compare again to replace it.</span>
+      </div>}
+      {comparison && fromMetrics && toMetrics && (showComparison || showStaleComparison) && <div className={`run-comparison-result${showStaleComparison ? " stale" : ""}`} data-testid="run-comparison-result" data-current={showComparison ? "true" : "false"}>
         <header>
           <div><span>EXACT EVIDENCE DELTA · {comparison.context.engineVersion}</span><h3>{comparison.from.run.id} <i>→</i> {comparison.to.run.id}</h3><code>{comparison.intervention.kind.toUpperCase()} · {comparison.intervention.from.id} {comparison.intervention.from.hash.slice(0, 12)} → {comparison.intervention.to.id} {comparison.intervention.to.hash.slice(0, 12)}</code></div>
           <b className={`${comparison.verdict.toLowerCase()}${productionIntentReduced ? " production-tradeoff" : ""}`}>{comparison.verdict === "IMPROVED" ? "SCORE IMPROVED" : comparison.verdict}<small>{signedRunDelta(comparison.delta.score, 6)} SCORE</small></b>
@@ -2607,7 +2723,7 @@ function App() {
   const [overview, setOverview] = useState<ProjectWorkbenchSnapshot | null>(null);
   const [observation, setObservation] = useState<FactoryObservationBrief | null>(null);
   const [run, setRun] = useState<string | null>(null);
-  const [routeRun, setRouteRun] = useState<string | null>(initialRoute.view === "factory" ? factoryRunId() : null);
+  const [routeRun, setRouteRun] = useState<string | null>(factoryRunId());
   const [routeRunComparison, setRouteRunComparison] = useState(initialRoute.view === "runs"
     ? initialRunComparison
     : { fromRunId: null, toRunId: null });
@@ -2672,17 +2788,29 @@ function App() {
     const sequence = ++requestSequence.current;
     setLoading(true);
     setError(null);
-    try {
+    const selectionQuery = () => {
       const query = new URLSearchParams();
-      if (selectedRun) query.set("run", selectedRun);
-      else {
-        const routeQuery = new URLSearchParams(window.location.search);
-        for (const key of ["world", "blueprint", "productionPlan", "scenario", "objective"] as const) {
-          const value = routeQuery.get(key);
-          if (value) query.set(key, value);
-        }
+      const routeQuery = new URLSearchParams(window.location.search);
+      for (const key of ["world", "blueprint", "productionPlan", "scenario", "objective"] as const) {
+        const value = routeQuery.get(key);
+        if (value) query.set(key, value);
       }
-      const next = await responseJson<StudioData>(await fetch(`/api/projects/${encodeURIComponent(projectId)}/data${query.size ? `?${query}` : ""}`));
+      return query;
+    };
+    const readStudioData = async (runId?: string | null) => {
+      const query = selectionQuery();
+      if (runId) query.set("run", runId);
+      return responseJson<StudioData>(await fetch(`/api/projects/${encodeURIComponent(projectId)}/data${query.size ? `?${query}` : ""}`));
+    };
+    try {
+      let next: StudioData;
+      try {
+        next = await readStudioData(selectedRun);
+      } catch (firstError) {
+        const message = firstError instanceof Error ? firstError.message : String(firstError);
+        if (!selectedRun || !isUnknownCompatibleRunError(message)) throw firstError;
+        next = { ...await readStudioData(null), unknownRequestedRun: selectedRun };
+      }
       const bootstrapQuery = new URLSearchParams(next.selection);
       if (next.selectedRun) bootstrapQuery.set("run", next.selectedRun);
       const bootstrap = await responseJson<{
@@ -2695,7 +2823,7 @@ function App() {
       setObservation(bootstrap.observation);
       setSelection((current) => normalizeStudioSelection(next, current ?? studioRoute().selection));
       setRun(next.selectedRun);
-      runRef.current = next.selectedRun;
+      runRef.current = next.unknownRequestedRun ? selectedRun ?? next.selectedRun : next.selectedRun;
       projectRef.current = next.projectId;
       setTick(0);
       setPlaying(false);
@@ -2764,6 +2892,7 @@ function App() {
     const state = overlay ? currentOverlay ? window.history.state : { inmOverlayFrom: window.location.pathname } : {};
     if (currentOverlay) window.history.replaceState(overlay ? state : {}, "", path);
     else window.history.pushState(state, "", path);
+    setRouteRun(factoryRunId());
     setRouteView(view); setRouteExperiment(view === "experiments" ? "" : null); setRouteCandidate(null);
     setRouteDesignProgram(view === "designs" ? "" : null); setRouteDesignRun(null);
     setRouteInvestigation(view === "investigations" ? "" : null);
@@ -2935,8 +3064,8 @@ function App() {
       setRouteAssetId(nextRoute.assetId);
       setRouteDiagnostic(nextRoute.diagnosticId);
       setSelection(nextRoute.selection);
-      if (nextRoute.view === "factory") setRouteRun(factoryRunId());
-      else if (nextRoute.view === "runs") setRouteRunComparison(runComparisonIds());
+      setRouteRun(factoryRunId());
+      if (nextRoute.view === "runs") setRouteRunComparison(runComparisonIds());
       if (!nextRoute.projectId) { setData(null); setOverview(null); setObservation(null); }
     };
     window.addEventListener("popstate", popstate);
@@ -2960,24 +3089,57 @@ function App() {
       setRunComparisonLoading(false);
       return;
     }
+    if (fromRunId === toRunId) {
+      setRunComparison(null);
+      setRunComparisonError(null);
+      setRunComparisonLoading(false);
+      return;
+    }
+    const knownRunIds = overview?.project.id === routeProject ? overview.runs.map((item) => item.id) : null;
+    if (!knownRunIds) return;
+    if (compareSelectionState({ fromRunId, toRunId, knownRunIds }).block) {
+      setRunComparison(null);
+      setRunComparisonError(null);
+      setRunComparisonLoading(false);
+      return;
+    }
     let current = true;
     setRunComparison(null);
     setRunComparisonError(null);
     setRunComparisonLoading(true);
     const query = new URLSearchParams({ from: fromRunId, to: toRunId });
-    void (async () => responseJson<FactoryRunComparison>(await fetch(
-      `/api/projects/${encodeURIComponent(routeProject)}/run-comparison?${query}`,
-    )))().then((next) => {
+    void (async () => {
+      const response = await fetch(`/api/projects/${encodeURIComponent(routeProject)}/run-comparison?${query}`);
+      const value = await response.json() as FactoryRunComparison & { error?: string; code?: string; hashes?: Record<string, string> };
+      if (!response.ok) {
+        throw Object.assign(new Error(value.error ?? `Request failed (${response.status})`), {
+          code: value.code,
+          details: value.hashes,
+        });
+      }
+      return value;
+    })().then((next) => {
       if (current) setRunComparison(next);
     }).catch((nextError) => {
-      if (current) setRunComparisonError(nextError instanceof Error ? nextError.message : String(nextError));
+      if (current) {
+        setRunComparisonError(humanCompareRejection({
+          code: typeof nextError === "object" && nextError && "code" in nextError ? String((nextError as { code?: string }).code ?? "") : null,
+          message: nextError instanceof Error ? nextError.message : String(nextError),
+          fromRunId,
+          toRunId,
+          knownRunIds,
+          details: typeof nextError === "object" && nextError && "details" in nextError
+            ? (nextError as { details?: Record<string, string> }).details
+            : undefined,
+        }));
+      }
     }).finally(() => {
       if (current) setRunComparisonLoading(false);
     });
     return () => { current = false; };
-  }, [routeProject, routeRunComparison, routeView]);
+  }, [overview, routeProject, routeRunComparison, routeView]);
   useEffect(() => {
-    if (routeView !== "factory" || !data || !run || factoryRunId() === run) return;
+    if (routeView !== "factory" || !data || !run || factoryRunId() === run || data.unknownRequestedRun) return;
     window.history.replaceState(window.history.state, "", factoryObjectPath(data.projectId, selection, run));
   }, [data, routeView, run, selection]);
   useEffect(() => {
@@ -3108,12 +3270,59 @@ function App() {
     </main>;
   }
   if ((!data || !overview || !observation) && loading) return <ProjectLoading projectId={routeProject} onBack={() => navigateProject(null)} />;
+  const unknownRunId = data?.unknownRequestedRun
+    ?? (isUnknownCompatibleRunError(error) ? requestedRunFromUnknownError(error) ?? routeRun : null);
+  const clearUnknownRun = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("run");
+    window.history.pushState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    setRouteRun(null);
+    if (routeProject) void loadProject(routeProject, null);
+  };
+  const useCurrentRun = () => {
+    if (!routeProject) return;
+    const fallback = data?.selectedRun ?? null;
+    window.history.pushState({}, "", factoryObjectPath(routeProject, selection, fallback));
+    setRouteView("factory");
+    setRouteRun(fallback);
+  };
+  if ((!data || !overview || !observation || error) && unknownRunId) {
+    const indexProject = index?.projects.find((item) => item.id === routeProject);
+    return <main className="project-shell" data-testid="unknown-run-shell">
+      <ProjectIdentityHeader
+        indexName={index?.name ?? "WORKSPACE"}
+        projectId={routeProject}
+        projectName={indexProject?.name ?? routeProject}
+        view={routeView}
+        onBack={() => navigateProject(null)}
+        onNavigate={navigateView}
+      />
+      <UnknownRunNotice
+        projectId={routeProject}
+        requestedRun={unknownRunId}
+        fallbackRun={data?.selectedRun}
+        onClearQuery={clearUnknownRun}
+        onUseFallback={data?.selectedRun ? useCurrentRun : undefined}
+        onOpenRuns={() => navigateView("runs")}
+        onBackToProject={() => navigateView("overview")}
+      />
+    </main>;
+  }
   if (!data || !overview || !observation || error) return <div className="route-state error-state"><div className="route-mark">!</div><span>PROJECT UNAVAILABLE</span><strong>{error ?? routeProject}</strong><button onClick={() => navigateProject(null)}>← PROJECTS</button></div>;
 
   const header = <ProjectHeader
     indexName={index?.name ?? "WORKSPACE"} data={data} overview={overview} view={routeView} loading={loading} selectedRun={run}
     onBack={() => navigateProject(null)} onNavigate={navigateView} onRefresh={() => void loadProject(data.projectId, run)}
   />;
+  const unknownRunBanner = unknownRunId ? <UnknownRunNotice
+    projectId={data.projectId}
+    requestedRun={unknownRunId}
+    fallbackRun={data.selectedRun}
+    onClearQuery={clearUnknownRun}
+    onUseFallback={data.selectedRun ? useCurrentRun : undefined}
+    onOpenRuns={() => navigateView("runs")}
+    onBackToProject={() => navigateView("overview")}
+  /> : null;
   const openDiagnostic = (diagnostic: WorkbenchDiagnostic) => {
     const subject = diagnostic.subjects[0];
     if (subject?.kind === "device") { navigateFactoryObject({ kind: "device", id: subject.id }); return; }
@@ -3161,6 +3370,7 @@ function App() {
     const focusedDiagnostic = routeDiagnostic ? overview.diagnostics.find((diagnostic) => diagnostic.id === routeDiagnostic) : undefined;
     return <main className={`project-shell ${loading ? "syncing" : ""}`}>
       {header}
+      {unknownRunBanner}
       <div className="workbench-content">{routeView === "runs" ? <RunsOverview
         snapshot={overview}
         comparisonIds={routeRunComparison}
@@ -3174,6 +3384,13 @@ function App() {
       {routeView === "analysis" && <AnalysisBrowser data={data} focusDiagnostic={focusedDiagnostic} onClose={closeRouteSurface} />}
       {operationStatus && !operationResult && <div className="modal-backdrop"><section className={`operation-progress ${operationError ? "failed" : ""}`} role="dialog" aria-modal="true" aria-label={`Operation progress: ${operationStatus.id}`}><span className="eyebrow">SHARED CORE OPERATION</span><h2>{operationError ? "OPERATION FAILED" : "OPERATION RUNNING"}</h2><strong>{operationStatus.id}</strong>{operationError ? <><p>{operationError}</p><button onClick={() => { setOperationStatus(null); setOperationError(null); }}>CLOSE</button></> : <><div className="loading-bar"><i /></div><code>{operationStatus.cli}</code></>}</section></div>}
       {operationStatus && operationResult && <OperationResultDialog result={operationResult} cli={operationStatus.cli} onClose={() => { setOperationStatus(null); setOperationResult(null); setOperationError(null); }} />}
+    </main>;
+  }
+
+  if (unknownRunId) {
+    return <main className={`project-shell ${loading ? "syncing" : ""}`}>
+      {header}
+      {unknownRunBanner}
     </main>;
   }
 
