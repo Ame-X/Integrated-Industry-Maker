@@ -452,11 +452,27 @@ async function buildFactoryRunComparison(
 ): Promise<InspectedFactoryRunComparison> {
   if (fromRunId === toRunId) throw new RunComparisonError(
     "run-comparison.same-run",
-    "Compared immutable Run ids must be different.",
+    "FROM and TO are the same run. Choose two different runs.",
     { fromRunId, toRunId },
   );
   const rootDir = resolve(projectDir);
   const runs = await listRuns(rootDir);
+  const fromKnown = runs.some((run) => run.name === fromRunId);
+  const toKnown = runs.some((run) => run.name === toRunId);
+  if (!fromKnown || !toKnown) {
+    const side = !fromKnown && !toKnown ? "both" : !fromKnown ? "from" : "to";
+    const message = side === "both"
+      ? "FROM and TO are not completed runs in this project."
+      : side === "from"
+        ? `FROM is not a completed run in this project (${fromRunId}).`
+        : `TO is not a completed run in this project (${toRunId}).`;
+    throw new RunComparisonError("run-comparison.unknown-run", message, {
+      runId: !fromKnown ? fromRunId : toRunId,
+      fromRunId,
+      toRunId,
+      side,
+    });
+  }
   const [fromRun, toRun] = await Promise.all([
     loadFactoryRun(rootDir, fromRunId, runs),
     loadFactoryRun(rootDir, toRunId, runs),

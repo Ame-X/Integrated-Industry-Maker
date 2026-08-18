@@ -90,13 +90,26 @@ test("Studio defaults to current compatible evidence instead of the newest unrel
 
     const defaultResponse = await fetch(`http://localhost:${port}/api/projects/ironworks/data`);
     expect(defaultResponse.status).toBe(200);
-    const defaultData = await defaultResponse.json() as { selectedRun: string | null; selection: Record<string, string>; runs: Array<{ name: string }> };
+    const defaultData = await defaultResponse.json() as {
+      selectedRun: string | null;
+      unknownRequestedRun: string | null;
+      selection: Record<string, string>;
+      runs: Array<{ name: string }>;
+    };
     expect(defaultData).toEqual(expect.objectContaining({
       environment: null,
       selectedRun: current.data.run.id,
+      unknownRequestedRun: null,
       selection: { world: "main", blueprint: "main", productionPlan: "baseline", scenario: "baseline", objective: "default" },
     }));
     expect(defaultData.runs.map((run) => run.name)).toEqual([current.data.run.id]);
+
+    const unknownRunResponse = await fetch(`http://localhost:${port}/api/projects/ironworks/data?run=made-up-run`);
+    expect(unknownRunResponse.status).toBe(200);
+    expect(await unknownRunResponse.json()).toEqual(expect.objectContaining({
+      selectedRun: current.data.run.id,
+      unknownRequestedRun: "made-up-run",
+    }));
 
     const explicitResponse = await fetch(`http://localhost:${port}/api/projects/ironworks/data?run=${unrelated.data.run.id}`);
     expect(explicitResponse.status).toBe(200);
