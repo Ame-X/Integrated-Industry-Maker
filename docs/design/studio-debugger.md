@@ -68,6 +68,8 @@ Subtle floor sections, boundary lines, asymmetric fill lighting, and progressive
 
 Overview retains labels for selected, bottleneck, or non-idle equipment, while work-cell and focus restore all nearby equipment identities; detailed status, Process, and Resource text still appears only for selected, bottleneck, or non-idle equipment. A physical status beacon, progress surface, selection ring, and bottleneck ring retain runtime evidence at every scale without forcing every Device to carry a permanent telemetry stack. Sorter stage start/finish, power loss/restoration, breakdown, and recovery events drive the attachment's own visible status. Opening or scrubbing never runs a hidden simulation.
 
+Replay transport is presentation-only over the selected immutable run. Reaching the last tick stops playback and relabels Play as Replay with an explicit `AT END` marker; activating Replay restarts from tick 0 and plays. A live Play control must not remain a silent no-op at end-of-track. RESET still jumps to the start without playing and may stay beside Replay. The timeline range steps 100 ticks (0.1 s). On the Factory surface, Space or K play, pause, or replay from the end; J and L step 1 s; arrow keys step 0.1 s. Those keys do not steal text fields or modified browser shortcuts. Narrow viewports may hide RESET and speed buttons; Replay remains visible.
+
 The Performance panel exposes tracked-lot completion, on-time service, mean/p95 cycle time, queue/process/transport decomposition, tardiness, equipment changeovers, and setup work when the Objective target belongs to a lot family. These values come only from the selected immutable run.
 
 ## Factory-object inspection
@@ -99,23 +101,26 @@ Inspectors are navigation and debugging surfaces only. They contain no Blueprint
 - React/Three UI: `packages/inm-studio/src/main.tsx`
 - Investigation UI: `packages/inm-studio/src/investigation-workbench.tsx`
 - Factory presentation policy: `packages/inm-studio/src/factory-presentation.ts`
+- Factory replay transport: `packages/inm-studio/src/factory-replay-controls.ts`
 - Project-scoped selection state: `packages/inm-studio/src/selection.ts`
 - Styling: `packages/inm-studio/src/styles.css`
 
 ## Verification
 
 ```bash
+bun test packages/inm-studio/src/factory-replay-controls.test.ts
 bun test packages/inm-studio
 bun run inm studio serve examples/ironworks --port 4178 --no-open
 ```
 
-Browser QA should verify `/`, the project Overview, direct/reloaded/back-forward `factory`, `runs`, `catalog`, `analysis`, experiment, Candidate, Design, and Investigation routes, diagnostic/asset/factory-object/evidence-anchor deep links, Investigation currentness and reasoning layout, proposal preview/verdict/patch, two-step write confirmation without triggering it on checked-in examples, catalog/diagnostic filtering, run selection, timeline controls, direct Device/belt-cell selection, Device-to-connection and connection-to-Device navigation, replay-tick telemetry, physical port contracts, buffer partitions, responsive inspector layout, and console errors. API tests on temporary projects must cover Investigation create/append/reopen, actual Candidate apply, stale rejection, and no preview writes. Merely confirming that the HTTP server responds does not prove the UI.
+Browser QA should verify `/`, the project Overview, direct/reloaded/back-forward `factory`, `runs`, `catalog`, `analysis`, experiment, Candidate, Design, and Investigation routes, diagnostic/asset/factory-object/evidence-anchor deep links, Investigation currentness and reasoning layout, proposal preview/verdict/patch, two-step write confirmation without triggering it on checked-in examples, catalog/diagnostic filtering, run selection, timeline controls including end-of-track Replay and Space/J/K/L/arrow scrub, direct Device/belt-cell selection, Device-to-connection and connection-to-Device navigation, replay-tick telemetry, physical port contracts, buffer partitions, responsive inspector layout, and console errors. API tests on temporary projects must cover Investigation create/append/reopen, actual Candidate apply, stale rejection, and no preview writes. Merely confirming that the HTTP server responds does not prove the UI.
 
 Run-comparison QA additionally opens the copied `100-simulate → 101-simulate` memory-fab route, confirms its exact deltas and `etch-1 → probe-1` queue leader, follows one changed subject to `?run=100-simulate` and `?run=101-simulate`, and verifies each Factory Blueprint hash, observation brief, and selected inspector remain bound to that Run.
 
 ## Change checklist
 
 - Keep Studio read-only with respect to Blueprint, Benchmark locks, and run history.
+- Keep Factory replay Play honest at end-of-track and keep timeline keyboard steps at human scale.
 - Add new industrial semantics to compiled/analysis data before rendering them.
 - Keep equipment profiles generic and asset-selected; never infer project appearance from an asset id.
 - Preserve stable project URLs and project-qualified asset requests.

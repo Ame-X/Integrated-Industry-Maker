@@ -13,6 +13,17 @@ import { ExperimentWorkbench } from "./experiment-workbench";
 import { DesignWorkbench } from "./design-workbench";
 import { InvestigationWorkbench } from "./investigation-workbench";
 import { parseStudioWatchMessage } from "./watch-protocol";
+import {
+  FACTORY_REPLAY_KEYBOARD_HELP,
+  FACTORY_REPLAY_RANGE_STEP_TICKS,
+  applyFactoryReplayCommand,
+  applyFactoryReplayPlay,
+  factoryReplayKeyboardCommand,
+  factoryReplayPlayDescription,
+  factoryReplayPlayLabel,
+  isFactoryReplayAtEnd,
+  isFactoryReplayPlayDisabled,
+} from "./factory-replay-controls";
 
 type Status = "idle" | "sleeping" | "waiting-input" | "processing" | "blocked-output" | "unpowered" | "failed";
 type StudioSupervisorStatus = {
@@ -2616,6 +2627,8 @@ function App() {
   const [runComparisonError, setRunComparisonError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const tickRef = useRef(0);
+  const playingRef = useRef(false);
   const [speed, setSpeed] = useState(4);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -3044,6 +3057,28 @@ function App() {
   }, [clearFactorySelection, closeRouteSurface, operationError, operationResult, operationStatus, routeView, selection]);
 
   const maxTick = data?.events.at(-1)?.tick ?? 0;
+  const replayAtEnd = isFactoryReplayAtEnd(tick, maxTick);
+  tickRef.current = tick;
+  playingRef.current = playing;
+  useEffect(() => {
+    if (routeView !== "factory") return;
+    const keydown = (event: KeyboardEvent) => {
+      const command = factoryReplayKeyboardCommand(event);
+      if (!command) return;
+      event.preventDefault();
+      const next = applyFactoryReplayCommand(command, {
+        playing: playingRef.current,
+        tick: tickRef.current,
+        maxTick,
+      });
+      playingRef.current = next.playing;
+      tickRef.current = next.tick;
+      setPlaying(next.playing);
+      setTick(next.tick);
+    };
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  }, [maxTick, routeView]);
   useEffect(() => {
     if (!playing || !data) return;
     let animation = 0;
@@ -3998,11 +4033,25 @@ function App() {
           ))}
         </aside>
       </section>
-      <footer className="timeline">
-        <button className="play" onClick={() => setPlaying((value) => !value)}>
-          {playing ? "Ⅱ" : "▶"}
+      <footer className="timeline" title={FACTORY_REPLAY_KEYBOARD_HELP}>
+        <button
+          type="button"
+          className="play"
+          data-testid="factory-replay-play"
+          aria-label={factoryReplayPlayDescription(playing, replayAtEnd)}
+          title={factoryReplayPlayDescription(playing, replayAtEnd)}
+          disabled={isFactoryReplayPlayDisabled(maxTick)}
+          onClick={() => {
+            const next = applyFactoryReplayPlay(playing, tick, maxTick);
+            setPlaying(next.playing);
+            setTick(next.tick);
+          }}
+        >
+          {factoryReplayPlayLabel(playing, replayAtEnd)}
         </button>
         <button
+          type="button"
+          data-testid="factory-replay-reset"
           onClick={() => {
             setPlaying(false);
             setTick(0);
@@ -4012,11 +4061,15 @@ function App() {
         </button>
         <div className="time">
           <strong>{formatTick(tick)}</strong>
+          {replayAtEnd && !playing ? <em className="timeline-end" data-testid="factory-replay-at-end">AT END</em> : null}
           <input
-            aria-label="Timeline"
+            aria-label="Replay timeline"
+            data-testid="factory-replay-timeline"
+            title={FACTORY_REPLAY_KEYBOARD_HELP}
             type="range"
             min={0}
             max={maxTick}
+            step={FACTORY_REPLAY_RANGE_STEP_TICKS}
             value={tick}
             onChange={(event) => {
               setPlaying(false);
