@@ -61,7 +61,7 @@ When all realized losses are bounded and no structural warning remains, `leading
 
 When no compatible run exists, the brief is `needs-run`. It still identifies the exact selection and Factory overview, but it must direct the operator to simulate before drawing behavior conclusions. Static layout observation is allowed; runtime claims are not.
 
-Run-qualified Factory URLs use `?run=<immutable-run-id>`. Direct open, reload, history, focused object navigation, and run selection must preserve that identity. A URL that silently changes evidence is not an observation contract.
+Run-qualified Factory URLs use `?run=<immutable-run-id>`. Direct open, reload, history, focused object navigation, and run selection must preserve that identity. A URL that silently changes evidence is not an observation contract. A listed historical / not-current-engine Run keeps the project shell and an honest historical Factory state; Studio does not evict to PROJECT UNAVAILABLE or paint current-engine replay under that historical id.
 
 ## Design handoff
 
