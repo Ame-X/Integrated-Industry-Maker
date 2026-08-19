@@ -9,6 +9,10 @@ import type {
   ProductionPlan,
 } from "@inm/core";
 import {
+  INVESTIGATION_APPEND_ID_EXAMPLE,
+  INVESTIGATION_CREATE_ID_EXAMPLE,
+} from "./investigation-id-field";
+import {
   followStudioOperation,
   startStudioOperation,
 } from "./studio-operation-client";
@@ -655,8 +659,15 @@ export function InvestigationWorkbench({
     <div className="investigation-main">
       {createOpen && <form className="investigation-create" onSubmit={(event) => { void create(event); }}>
         <div><span className="eyebrow">FREEZE CURRENT EVIDENCE</span><h2>Open an industrial question</h2><p>The current compatible operating Run, leading diagnostic, and verified commissioned Design lineage become immutable anchors.</p></div>
-        <label>ID<input name="id" required pattern="[a-z0-9][a-z0-9-]*" placeholder="inspection-starvation-next-step" /></label>
-        <label>NAME<input name="name" required placeholder="Inspection starvation next step" /></label>
+        <label className="wide investigation-id-field">ID<input
+          name="id"
+          required
+          pattern="[a-z0-9][a-z0-9-]*"
+          placeholder={INVESTIGATION_CREATE_ID_EXAMPLE}
+          title={INVESTIGATION_CREATE_ID_EXAMPLE}
+          data-testid="investigation-create-id"
+        /></label>
+        <label className="wide">NAME<input name="name" required placeholder="Inspection starvation next step" /></label>
         <label className="wide">QUESTION<textarea name="question" required placeholder="Which physically distinct intervention should we test next?" /></label>
         <button disabled={loading} type="submit">{loading ? "FREEZING…" : "CREATE FROM CURRENT EVIDENCE"}</button>
       </form>}
@@ -763,7 +774,14 @@ export function InvestigationWorkbench({
         >
           <header><span>APPEND REASONING</span><b>EXPLICIT AUTHORSHIP</b></header>
           <div className="investigation-entry-grid">
-            <label>ID<input name="id" required pattern="[a-z0-9][a-z0-9-]*" placeholder="inspection-input-is-empty" /></label>
+            <label className="wide investigation-id-field">ID<input
+              name="id"
+              required
+              pattern="[a-z0-9][a-z0-9-]*"
+              placeholder={INVESTIGATION_APPEND_ID_EXAMPLE}
+              title={INVESTIGATION_APPEND_ID_EXAMPLE}
+              data-testid="investigation-append-id"
+            /></label>
             <label>AUTHOR<select name="author" defaultValue="human"><option value="human">HUMAN</option><option value="agent">AGENT</option></select></label>
             <label>KIND<select value={entryKind} onChange={(event) => setEntryKind(event.target.value as IndustrialInvestigationEntry["kind"])}><option value="observation">OBSERVATION</option><option value="hypothesis">HYPOTHESIS</option><option value="decision">DECISION</option></select></label>
             <label className="wide">STATEMENT<textarea name="statement" required placeholder="State one observable fact, testable causal claim, or explicit decision." /></label>

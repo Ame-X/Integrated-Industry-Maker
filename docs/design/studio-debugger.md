@@ -36,7 +36,7 @@ The workbench lists project-local locked Benchmarks and Candidate Change Sets, d
 
 `/<project>/investigations` lists compact project-local inquiries; `/<project>/investigations/<id>` reopens one exact [[docs/design/industrial-investigations]] chain without loading dense Factory replay data. The workbench shows the question and selection, manifest identity, current Core handoff, current/historical/missing/invalid evidence anchors, exact CLI and Studio evidence navigation, immutable observation/hypothesis/decision entries, and explicit create/append forms.
 
-Creating freezes current compatible evidence. Appending requires a chosen human/Agent author and kind; hypothesis and decision fields enforce their additional expected-effect or disposition boundary. The form may name one reviewed Candidate plus a new evidence-anchor id, capture the current factory observation, or capture the exact Run pair supplied by the comparison route; those modes are mutually exclusive and only an observation may introduce operating evidence. Core resolves the Candidate receipt or Run identities, comparison hash, TO context, and diagnostic, and the introducing entry may cite the new anchor immediately. The server delegates every write and currentness check to Core, then returns the complete shared inspection projection. Opening, reloading, selecting, or following an evidence link never manufactures prose or edits industrial state.
+Creating freezes current compatible evidence. Appending requires a chosen human/Agent author and kind; hypothesis and decision fields enforce their additional expected-effect or disposition boundary. The create and append ID fields own a full form row so the default kebab remains readable at 1280 without dragging inside the input; the same kebab is the field `title` when hover is the remaining fallback. Sibling kebab inputs share a two-column track instead of falling into a 130px author/kind column. The form may name one reviewed Candidate plus a new evidence-anchor id, capture the current factory observation, or capture the exact Run pair supplied by the comparison route; those modes are mutually exclusive and only an observation may introduce operating evidence. Core resolves the Candidate receipt or Run identities, comparison hash, TO context, and diagnostic, and the introducing entry may cite the new anchor immediately. The server delegates every write and currentness check to Core, then returns the complete shared inspection projection. Opening, reloading, selecting, or following an evidence link never manufactures prose or edits industrial state.
 
 ## Project-local catalog
 
@@ -98,6 +98,7 @@ Inspectors are navigation and debugging surfaces only. They contain no Blueprint
 - Project/run data server: `packages/inm-studio/src/server.ts`
 - React/Three UI: `packages/inm-studio/src/main.tsx`
 - Investigation UI: `packages/inm-studio/src/investigation-workbench.tsx`
+- Investigation create/append ID field layout: `packages/inm-studio/src/investigation-id-field.ts`
 - Factory presentation policy: `packages/inm-studio/src/factory-presentation.ts`
 - Project-scoped selection state: `packages/inm-studio/src/selection.ts`
 - Styling: `packages/inm-studio/src/styles.css`
@@ -106,6 +107,7 @@ Inspectors are navigation and debugging surfaces only. They contain no Blueprint
 
 ```bash
 bun test packages/inm-studio
+bun test packages/inm-studio/src/investigation-id-field.test.ts
 bun run inm studio serve examples/ironworks --port 4178 --no-open
 ```
 
