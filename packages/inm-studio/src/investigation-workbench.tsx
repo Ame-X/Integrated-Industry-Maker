@@ -13,6 +13,7 @@ import {
   investigationCandidateCycleSurface,
   investigationNextActionCtas,
 } from "./investigation-next-action";
+import { InvestigationVerifyingState } from "./investigation-verifying";
 import {
   followStudioOperation,
   startStudioOperation,
@@ -772,11 +773,13 @@ export function InvestigationWorkbench({
         }</p>
       </div>}
 
-      {!createOpen && selectedId && selectedIdentity !== "unknown" && (loading || selectedIdentity === "loading") && !inspection && <div className="investigation-welcome">
+      {!createOpen && selectedId && selectedIdentity !== "unknown" && (loading || selectedIdentity === "loading") && !inspection && <>
         <InvestigationComparisonRetainBanner retain={comparisonRetain} />
-        <span className="eyebrow">VERIFYING EVIDENCE CHAIN</span>
-        <h2>{selectedId}</h2>
-      </div>}
+        <InvestigationVerifyingState
+          selectedId={selectedId}
+          summary={summaries?.find((item) => item.id === selectedId) ?? null}
+        />
+      </>}
       {!createOpen && selectedIdentity === "unknown" && selectedId && <UnknownInvestigationIdentity id={selectedId} />}
       {!createOpen && error && selectedIdentity !== "unknown" && <div className="investigation-error"><b>INVESTIGATION UNAVAILABLE</b><p>{error}</p></div>}
 
