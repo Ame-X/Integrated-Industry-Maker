@@ -877,6 +877,59 @@ test("Studio retains superseded commissioned Design lineage as historical eviden
   }
 }, 30_000);
 
+test("Studio keeps the project when OPEN EVIDENCE names listed historical run 098-simulate", async () => {
+  const projectDir = join(repository, "examples/memory-fab");
+  const port = 49_200 + process.pid % 300;
+  const child = Bun.spawn([
+    process.execPath, join(repository, "packages/inm-studio/src/server.ts"), projectDir,
+    "--port", String(port), "--no-open",
+  ], { cwd: repository, stdout: "pipe", stderr: "pipe" });
+  try {
+    const reader = child.stdout.getReader();
+    let output = "";
+    while (!output.includes("INM Studio:")) {
+      const chunk = await reader.read();
+      if (chunk.done) throw new Error(`Studio stopped before startup: ${output}`);
+      output += new TextDecoder().decode(chunk.value);
+    }
+    reader.releaseLock();
+
+    const historical = await fetch(`http://localhost:${port}/api/projects/memory-fab/data?run=098-simulate`);
+    expect(historical.status).toBe(200);
+    const historicalData = await historical.json() as {
+      selectedRun: string | null;
+      requestedRun: { state: string; runId?: string; engineVersion?: string; reasons?: string[] };
+      error?: string;
+    };
+    expect(historicalData.error).toBeUndefined();
+    expect(JSON.stringify(historicalData)).not.toContain("Unknown compatible immutable run");
+    expect(historicalData.requestedRun).toEqual(expect.objectContaining({
+      state: "historical",
+      runId: "098-simulate",
+      engineVersion: "inm-sim/0.90.0",
+      reasons: ["not-current-engine"],
+    }));
+    expect(historicalData.selectedRun).not.toBe("098-simulate");
+    expect(historicalData.selectedRun).toEqual(expect.stringMatching(/^[0-9]{3}-/));
+
+    const bootstrap = await fetch(`http://localhost:${port}/api/projects/memory-fab/bootstrap?run=098-simulate`);
+    expect(bootstrap.status).toBe(200);
+    expect(await bootstrap.json()).toEqual(expect.objectContaining({
+      overview: expect.objectContaining({ project: expect.objectContaining({ id: "memory-fab" }) }),
+    }));
+
+    const unknown = await fetch(`http://localhost:${port}/api/projects/memory-fab/data?run=made-up-run`);
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toEqual(expect.objectContaining({
+      code: "studio.not-found",
+      error: "Unknown compatible immutable run 'made-up-run' in project 'memory-fab'",
+    }));
+  } finally {
+    child.kill();
+    await child.exited;
+  }
+}, 30_000);
+
 test("Studio projects authored adaptive cadence control and measured mode use from one run", async () => {
   const root = await mkdtemp(join(tmpdir(), "inm-studio-cadence-"));
   const projectDir = join(root, "memory-fab");
