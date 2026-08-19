@@ -16,6 +16,7 @@ import { parseStudioWatchMessage } from "./watch-protocol";
 import { filterCatalogItems, selectCatalogAsset } from "./catalog-selection";
 import { CompareDeltaValue, signedCompareDelta } from "./run-comparison-delta";
 import { catalogFamilyCopy, catalogInventoryCount } from "./catalog-inventory";
+import { OverviewSelectionTokens } from "./overview-selection";
 
 type Status = "idle" | "sleeping" | "waiting-input" | "processing" | "blocked-output" | "unpowered" | "failed";
 type StudioSupervisorStatus = {
@@ -2266,7 +2267,7 @@ function ProjectOverview({ snapshot, onNavigate, onDiagnostic, onDiagnosticFocus
       <button data-testid="recommendation-action" onClick={() => followRecommendation(recommendation.target)}>{recommendation.actionLabel}<b>→</b></button>
     </section>
     <details className="selection-disclosure">
-      <summary data-testid="effective-selection"><span><small>EFFECTIVE SELECTION</small><strong>{snapshot.selection.blueprint.id}</strong></span><code>{snapshot.selection.world.id} / {snapshot.selection.productionPlan.id} / {snapshot.selection.scenario.id} / {snapshot.selection.objective.id}</code><b>CONTEXT + HASHES</b></summary>
+      <summary data-testid="effective-selection"><span><small>EFFECTIVE SELECTION</small><strong>{snapshot.selection.blueprint.id}</strong></span><OverviewSelectionTokens selection={snapshot.selection} /><b>CONTEXT + HASHES</b></summary>
       <div className="selection-strip" aria-label="Effective project selection">
         {(["world", "blueprint", "productionPlan", "scenario", "objective"] as const).map((key) => <div key={key}><small>{key === "productionPlan" ? "PRODUCTION PLAN" : key.toUpperCase()}</small><strong>{snapshot.selection[key].name}</strong><code>{snapshot.selection[key].id}</code></div>)}
         <div><small>INPUT IDENTITY</small><strong>{snapshot.hashes.engineVersion}</strong><code>BP {snapshot.hashes.blueprintHash.slice(0, 12)} · PLAN {snapshot.hashes.productionPlanHash.slice(0, 12)}</code></div>
