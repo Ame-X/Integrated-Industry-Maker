@@ -3298,13 +3298,6 @@ function App() {
               <b>{data.assets.processes.length}</b> PROCESSES
             </span>
           </div>
-          {!selection && (
-            <div className="scene-selection-hint">
-              <i>⌖</i>
-              <span>CLICK A MACHINE OR BELT</span>
-              <b>INSPECT INDUSTRIAL STATE</b>
-            </div>
-          )}
           {selection && (
             <SceneInspector
               data={data}
@@ -3314,13 +3307,22 @@ function App() {
               onSelection={chooseSceneObject}
             />
           )}
-          <div className="legend">
-            {Object.entries(STATUS_COLORS).map(([status, color]) => (
-              <span key={status}>
-                <i style={{ background: color }} />
-                {status}
-              </span>
-            ))}
+          <div className="viewport-bottom-chrome" data-testid="factory-bottom-chrome">
+            <div className="legend" data-testid="factory-status-legend">
+              {Object.entries(STATUS_COLORS).map(([status, color]) => (
+                <span key={status}>
+                  <i style={{ background: color }} />
+                  {status}
+                </span>
+              ))}
+            </div>
+            {!selection && (
+              <div className="scene-selection-hint" data-testid="factory-inspect-hint">
+                <i>⌖</i>
+                <span>CLICK A MACHINE OR BELT</span>
+                <b>INSPECT INDUSTRIAL STATE</b>
+              </div>
+            )}
           </div>
         </div>
         <aside>
