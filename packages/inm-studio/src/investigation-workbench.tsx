@@ -8,6 +8,7 @@ import type {
   InvestigationEvidenceAnchor,
   ProductionPlan,
 } from "@inm/core";
+import { InvestigationVerifyingState } from "./investigation-verifying";
 import {
   followStudioOperation,
   startStudioOperation,
@@ -668,7 +669,10 @@ export function InvestigationWorkbench({
         <p>Select an Investigation or freeze the current project evidence into a new one. Observations, hypotheses, and decisions remain explicit and attributable.</p>
       </div>}
 
-      {!createOpen && selectedId && loading && !inspection && <div className="investigation-welcome"><span className="eyebrow">VERIFYING EVIDENCE CHAIN</span><h2>{selectedId}</h2></div>}
+      {!createOpen && selectedId && loading && !inspection && <InvestigationVerifyingState
+        selectedId={selectedId}
+        summary={summaries?.find((item) => item.id === selectedId) ?? null}
+      />}
       {!createOpen && error && <div className="investigation-error"><b>INVESTIGATION UNAVAILABLE</b><p>{error}</p></div>}
 
       {!createOpen && inspection && <div className="investigation-detail">
