@@ -39,7 +39,7 @@ One comparison contains five coordinated views:
 2. `changes` compares stable ids and groups additions, removals, and field changes under `device`, `connection`, `logistics-network`, `policy`, or `metadata`. Field paths such as `recipe.mode` are independent of an entity's array position.
 3. `from.capacityPlan` and `to.capacityPlan` expose target-rate readiness and exact industrial gaps before simulation.
 4. Both metric snapshots come from the ordinary deterministic simulator and evaluator. Each snapshot preserves the evaluator-owned ordered `scoreBreakdown`; its fifteen components sum to the reported score. The component delta and every scalar delta are always `to - from`, and the component delta sum must reproduce the score delta within deterministic tolerance. Other scalar deltas cover throughput, attainment, consumed energy, stored/charged/discharged/unserved/curtailed energy, unpowered Device time, transport energy, build cost, area, Objective-scoped WIP, total inventory, complete per-Resource inventory accounting, belt blockage/utilization, and congestion. Every authored Objective constraint is retained as ordered typed evidence with stable id/label, source, closed metric/direction/unit, actual, threshold, non-negative deficit, pass state, and exact delivery-contract identity when applicable. The binary fixed penalty remains an Objective component, but it is never the only explanation for a failed factory; projections must not parse `infeasibleReason` to recover constraint causality. See [[docs/design/inventory-accounting]].
-5. `verdict` is `IMPROVED`, `REGRESSED`, or `UNCHANGED` from the Objective score delta with a fixed numerical tolerance. Individual metric signs are not interpreted independently because their value depends on Objective weights and hard constraints.
+5. `verdict` is `IMPROVED`, `REGRESSED`, or `UNCHANGED` from the Objective score delta with a fixed numerical tolerance. Individual metric signs are not interpreted independently because their value depends on Objective weights and hard constraints. Studio still paints cost, area, movement, WIP, and ranked-loss deltas with industrial polarity so a cost or loss increase cannot read as a win; that color is presentation only and never becomes Core verdict or disposition.
 
 Patch generation walks object keys in lexical order and arrays in index order. Applying the patch to the source and comparing canonical serialization with the candidate is a required test invariant.
 
@@ -60,6 +60,7 @@ This separation prevents exploratory comparisons from polluting immutable experi
 - Patch application, semantic changes, benchmark checks, planning, simulation, and deltas: `packages/inm-core/src/blueprint-comparison.ts`
 - Immutable Run loading, compatibility, loss delta, and navigation: `packages/inm-core/src/run-comparison.ts`
 - Public exports: `packages/inm-core/src/index.ts`
+- Studio compare delta polarity: `packages/inm-studio/src/run-comparison-delta.tsx`
 - Human and JSON command output: `packages/inm-cli/src/commands.ts`
 - Argument selection: `packages/inm-cli/src/bin.ts`
 
