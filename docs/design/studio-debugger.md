@@ -10,7 +10,7 @@ Studio is a debugger for compiled industrial systems and completed runs plus an 
 
 ## Navigation
 
-The root route presents available projects. Selecting one follows its real `/<project-id>` link and initializes that project as a fresh document boundary before opening its task-oriented Overview. Stable project-qualified routes cover `factory`, `runs`, `catalog`, `analysis`, `experiments`, `designs`, and `investigations`; catalog assets, diagnostics, Factory devices/connections, Benchmarks, Candidate Change Sets, Design Programs, Design Run hashes, Investigation ids, and the exact `runs?from=<id>&to=<id>` pair retain their subject identity in the URL. Navigation inside one project uses real stable destinations while preserving client-side transitions. Catalog, Analysis, Experiments, Design, and Investigation are route-backed surfaces over the underlying view: browser back/reload reconstructs them, while their close button or Escape replaces the surface with its recorded same-project origin (or the project Overview after a direct deep link). A strict valid Design Run hash that no longer satisfies current evidence identity remains readable in its copied URL with exact historical reasons, but it cannot own default selection, continuation, or promotion. Invalid deep links retain their URL and strict error notice. The current Core authority, when present, is the ordinary default route transition. Switching primary destinations replaces an open surface instead of leaving it immediately behind in history. Clearing a Factory object by toggle, empty-scene click, inspector close, or Escape also clears its object URL. The back button returns to the launcher; there is no in-project project switcher. Every data, comparison, investigation, experiment, candidate, and asset request is namespaced under `/api/projects/<project-id>/...` and confined to that project root.
+The root route presents available projects. `GET /api/projects` reports each project's catalog inventory as Device packages + Resource packages + Process definitions + Product Routes, the same set as the project CATALOG badge and `overview.counts`. Omitting Product Routes from the launcher card is not a different inventory. Selecting one project follows its real `/<project-id>` link and initializes that project as a fresh document boundary before opening its task-oriented Overview. Stable project-qualified routes cover `factory`, `runs`, `catalog`, `analysis`, `experiments`, `designs`, and `investigations`; catalog assets, diagnostics, Factory devices/connections, Benchmarks, Candidate Change Sets, Design Programs, Design Run hashes, Investigation ids, and the exact `runs?from=<id>&to=<id>` pair retain their subject identity in the URL. Navigation inside one project uses real stable destinations while preserving client-side transitions. Catalog, Analysis, Experiments, Design, and Investigation are route-backed surfaces over the underlying view: browser back/reload reconstructs them, while their close button or Escape replaces the surface with its recorded same-project origin (or the project Overview after a direct deep link). A strict valid Design Run hash that no longer satisfies current evidence identity remains readable in its copied URL with exact historical reasons, but it cannot own default selection, continuation, or promotion. Invalid deep links retain their URL and strict error notice. The current Core authority, when present, is the ordinary default route transition. Switching primary destinations replaces an open surface instead of leaving it immediately behind in history. Clearing a Factory object by toggle, empty-scene click, inspector close, or Escape also clears its object URL. The back button returns to the launcher; there is no in-project project switcher. Every data, comparison, investigation, experiment, candidate, and asset request is namespaced under `/api/projects/<project-id>/...` and confined to that project root.
 
 ## Project orientation API
 
@@ -40,7 +40,7 @@ Creating freezes current compatible evidence. Appending requires a chosen human/
 
 ## Project-local catalog
 
-The route-backed Catalog dialog follows an editor/RPG-Maker-style asset browser. It separates Device packages, Resource packages, Process definitions, and Product Routes, supports text filtering within the selected category, and deep-links the selected asset. It exposes visual identity, capabilities, geometry, physical production ports, buffer maxima, production modes, changeover envelopes, setup groups and input-grade requirements, treatment modes/agents, runtime entry, transformations, transport properties, lot-tracking family, power generation/storage/distribution envelopes, content hashes, and current instance/fleet counts.
+The route-backed Catalog dialog follows an editor/RPG-Maker-style asset browser. It separates Device packages, Resource packages, Process definitions, and Product Routes, supports text filtering within the selected category, and deep-links the selected asset. The launcher card and the header CATALOG badge both count that complete inventory; Catalog copy uses honest singular/plural (`1 route`, `N routes`). It exposes visual identity, capabilities, geometry, physical production ports, buffer maxima, production modes, changeover envelopes, setup groups and input-grade requirements, treatment modes/agents, runtime entry, transformations, transport properties, lot-tracking family, power generation/storage/distribution envelopes, content hashes, and current instance/fleet counts.
 
 ## Industrial analysis
 
@@ -96,6 +96,7 @@ Inspectors are navigation and debugging surfaces only. They contain no Blueprint
 - Shared Investigation storage/currentness: `packages/inm-core/src/investigation.ts`
 - Immutable Run comparison and historical Workbench projection: `packages/inm-core/src/run-comparison.ts`, `packages/inm-core/src/workbench.ts`
 - Project/run data server: `packages/inm-studio/src/server.ts`
+- Launcher and CATALOG badge inventory: `packages/inm-studio/src/catalog-inventory.ts`, `packages/inm-studio/src/catalog-inventory-fs.ts`
 - React/Three UI: `packages/inm-studio/src/main.tsx`
 - Investigation UI: `packages/inm-studio/src/investigation-workbench.tsx`
 - Factory presentation policy: `packages/inm-studio/src/factory-presentation.ts`
@@ -105,6 +106,7 @@ Inspectors are navigation and debugging surfaces only. They contain no Blueprint
 ## Verification
 
 ```bash
+bun test packages/inm-studio/src/catalog-inventory.test.ts
 bun test packages/inm-studio
 bun run inm studio serve examples/ironworks --port 4178 --no-open
 ```
@@ -115,6 +117,7 @@ Run-comparison QA additionally opens the copied `100-simulate → 101-simulate` 
 
 ## Change checklist
 
+- Keep the launcher catalog count equal to the Device + Resource + Process + Product Route inventory shown by the project CATALOG badge.
 - Keep Studio read-only with respect to Blueprint, Benchmark locks, and run history.
 - Add new industrial semantics to compiled/analysis data before rendering them.
 - Keep equipment profiles generic and asset-selected; never infer project appearance from an asset id.
