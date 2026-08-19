@@ -26,7 +26,7 @@ Every content refresh names its owning project and publication reason. Run and D
 
 The Runs surface lists every completed artifact as exact saved context rather than disabling history merely because the editable Blueprint advanced. Selecting a row opens that Run's frozen Blueprint, replay, metrics, observation brief, and optional Device/Connection focus under `?run=<id>`. The historical Workbench projection verifies the saved result and execution identities and chooses the newest compatible artifact for that frozen Blueprint, so a later same-id Blueprint cannot displace its evidence.
 
-Two selectors create one copied `/<project-id>/runs?from=<id>&to=<id>` route. `GET /api/projects/<project-id>/run-comparison?from=<id>&to=<id>` returns the Core `compareFactoryRuns` object unchanged. It either rejects the pair with typed identity/compatibility evidence or renders exact result hashes, semantic/spatial changes, score/cost/area/movement deltas, delivery/quality/capacity/constraint guardrails, changed fab-loss scores and leaders, and the Core verdict. Every changed Device or Connection links to both exact historical Factory routes. `RETAIN IN INVESTIGATION` carries the exact FROM/TO ids to the Investigation list without writing; selecting or creating an Investigation preserves that pair and pre-fills an explicit observation capture. The page states the design boundary explicitly: comparison explains observed evidence and never recommends or applies an intervention.
+Two selectors create one copied `/<project-id>/runs?from=<id>&to=<id>` route. `GET /api/projects/<project-id>/run-comparison?from=<id>&to=<id>` returns the Core `compareFactoryRuns` object unchanged. It either rejects the pair with typed identity/compatibility evidence or renders exact result hashes, semantic/spatial changes, score/cost/area/movement deltas, delivery/quality/capacity/constraint guardrails, changed fab-loss scores and leaders, and the Core verdict. Studio paints those scalar deltas by industrial polarity: Objective score and production-intent counts go green only when they increase; build cost, occupied area, mean movement, WIP equivalents, and ranked loss scores go green only when they decrease. A zero delta stays neutral and never uses success green. This is presentation only and does not change Core's score-only `verdict`. Every changed Device or Connection links to both exact historical Factory routes. `RETAIN IN INVESTIGATION` carries the exact FROM/TO ids to the Investigation list without writing; selecting or creating an Investigation preserves that pair and pre-fills an explicit observation capture. The page states the design boundary explicitly: comparison explains observed evidence and never recommends or applies an intervention.
 
 ## Experiment workbench
 
@@ -95,6 +95,7 @@ Inspectors are navigation and debugging surfaces only. They contain no Blueprint
 - Shared Design evidence authority: `packages/inm-core/src/design-evidence.ts`
 - Shared Investigation storage/currentness: `packages/inm-core/src/investigation.ts`
 - Immutable Run comparison and historical Workbench projection: `packages/inm-core/src/run-comparison.ts`, `packages/inm-core/src/workbench.ts`
+- Compare delta polarity: `packages/inm-studio/src/run-comparison-delta.tsx`
 - Project/run data server: `packages/inm-studio/src/server.ts`
 - React/Three UI: `packages/inm-studio/src/main.tsx`
 - Investigation UI: `packages/inm-studio/src/investigation-workbench.tsx`
@@ -115,6 +116,7 @@ Run-comparison QA additionally opens the copied `100-simulate → 101-simulate` 
 
 ## Change checklist
 
+- Compare cost, area, movement, WIP, and loss increases must use a regress or neutral tone; only metrics whose increase is the industrial objective may use success green.
 - Keep Studio read-only with respect to Blueprint, Benchmark locks, and run history.
 - Add new industrial semantics to compiled/analysis data before rendering them.
 - Keep equipment profiles generic and asset-selected; never infer project appearance from an asset id.

@@ -13,6 +13,7 @@ import { ExperimentWorkbench } from "./experiment-workbench";
 import { DesignWorkbench } from "./design-workbench";
 import { InvestigationWorkbench } from "./investigation-workbench";
 import { parseStudioWatchMessage } from "./watch-protocol";
+import { CompareDeltaValue, signedCompareDelta } from "./run-comparison-delta";
 
 type Status = "idle" | "sleeping" | "waiting-input" | "processing" | "blocked-output" | "unpowered" | "failed";
 type StudioSupervisorStatus = {
@@ -2468,10 +2469,6 @@ function ProjectOverview({ snapshot, onNavigate, onDiagnostic, onDiagnosticFocus
   </section>;
 }
 
-function signedRunDelta(value: number, digits = 3): string {
-  return `${value >= 0 ? "+" : ""}${value.toFixed(digits)}`;
-}
-
 function RunsOverview({
   snapshot,
   comparisonIds,
@@ -2529,19 +2526,19 @@ function RunsOverview({
       {comparison && fromMetrics && toMetrics && <div className="run-comparison-result" data-testid="run-comparison-result">
         <header>
           <div><span>EXACT EVIDENCE DELTA · {comparison.context.engineVersion}</span><h3>{comparison.from.run.id} <i>→</i> {comparison.to.run.id}</h3><code>{comparison.intervention.kind.toUpperCase()} · {comparison.intervention.from.id} {comparison.intervention.from.hash.slice(0, 12)} → {comparison.intervention.to.id} {comparison.intervention.to.hash.slice(0, 12)}</code></div>
-          <b className={`${comparison.verdict.toLowerCase()}${productionIntentReduced ? " production-tradeoff" : ""}`}>{comparison.verdict === "IMPROVED" ? "SCORE IMPROVED" : comparison.verdict}<small>{signedRunDelta(comparison.delta.score, 6)} SCORE</small></b>
+          <b className={`${comparison.verdict.toLowerCase()}${productionIntentReduced ? " production-tradeoff" : ""}`}>{comparison.verdict === "IMPROVED" ? "SCORE IMPROVED" : comparison.verdict}<small>{signedCompareDelta(comparison.delta.score, 6)} SCORE</small></b>
         </header>
         {productionIntentReduced && <div className="run-production-tradeoff" role="status"><b>PRODUCTION INTENT REDUCED</b><span>The selected plan schedules {Math.abs(comparison.delta.scheduledLots)} fewer lot{Math.abs(comparison.delta.scheduledLots) === 1 ? "" : "s"} and completes {Math.abs(comparison.delta.completedLots)} fewer. Score classification is not approval; inspect delivered output and record an explicit industrial decision.</span></div>}
         <div className="run-delta-grid">
-          <article><small>OBJECTIVE SCORE</small><strong>{fromMetrics.score.toFixed(6)} <i>→</i> {toMetrics.score.toFixed(6)}</strong><b>{signedRunDelta(comparison.delta.score, 6)}</b></article>
+          <article><small>OBJECTIVE SCORE</small><strong>{fromMetrics.score.toFixed(6)} <i>→</i> {toMetrics.score.toFixed(6)}</strong><CompareDeltaValue value={comparison.delta.score} polarity="higher-is-better" digits={6} /></article>
           {comparison.intervention.kind === "production-plan" ? <>
-            <article><small>SCHEDULED / RELEASED</small><strong>{fromMetrics.scheduledLots}/{fromMetrics.releasedLots} <i>→</i> {toMetrics.scheduledLots}/{toMetrics.releasedLots}</strong><b>{signedRunDelta(comparison.delta.scheduledLots, 0)} LOTS</b></article>
-            <article><small>DELIVERED ITEMS</small><strong>{fromMetrics.deliveredItems} <i>→</i> {toMetrics.deliveredItems}</strong><b>{signedRunDelta(comparison.delta.deliveredItems, 0)}</b></article>
-            <article><small>WIP EQUIVALENTS</small><strong>{fromMetrics.averageWipEquivalentUnits.toFixed(3)} <i>→</i> {toMetrics.averageWipEquivalentUnits.toFixed(3)}</strong><b>{signedRunDelta(comparison.delta.averageWipEquivalentUnits)}</b></article>
+            <article><small>SCHEDULED / RELEASED</small><strong>{fromMetrics.scheduledLots}/{fromMetrics.releasedLots} <i>→</i> {toMetrics.scheduledLots}/{toMetrics.releasedLots}</strong><CompareDeltaValue value={comparison.delta.scheduledLots} polarity="higher-is-better" digits={0} suffix="LOTS" /></article>
+            <article><small>DELIVERED ITEMS</small><strong>{fromMetrics.deliveredItems} <i>→</i> {toMetrics.deliveredItems}</strong><CompareDeltaValue value={comparison.delta.deliveredItems} polarity="higher-is-better" digits={0} /></article>
+            <article><small>WIP EQUIVALENTS</small><strong>{fromMetrics.averageWipEquivalentUnits.toFixed(3)} <i>→</i> {toMetrics.averageWipEquivalentUnits.toFixed(3)}</strong><CompareDeltaValue value={comparison.delta.averageWipEquivalentUnits} polarity="lower-is-better" /></article>
           </> : <>
-            <article><small>BUILD COST</small><strong>{fromMetrics.totalBuildCost.toFixed(0)} <i>→</i> {toMetrics.totalBuildCost.toFixed(0)}</strong><b>{signedRunDelta(comparison.delta.totalBuildCost, 0)}</b></article>
-            <article><small>OCCUPIED AREA</small><strong>{fromMetrics.occupiedArea.toFixed(0)} <i>→</i> {toMetrics.occupiedArea.toFixed(0)}</strong><b>{signedRunDelta(comparison.delta.occupiedArea, 0)} CELLS</b></article>
-            <article><small>MEAN MOVEMENT</small><strong>{(fromMetrics.meanTransportTimeTicks / 1000).toFixed(3)} <i>→</i> {(toMetrics.meanTransportTimeTicks / 1000).toFixed(3)} s</strong><b>{signedRunDelta(comparison.delta.meanTransportTimeTicks / 1000)} s</b></article>
+            <article><small>BUILD COST</small><strong>{fromMetrics.totalBuildCost.toFixed(0)} <i>→</i> {toMetrics.totalBuildCost.toFixed(0)}</strong><CompareDeltaValue value={comparison.delta.totalBuildCost} polarity="lower-is-better" digits={0} /></article>
+            <article><small>OCCUPIED AREA</small><strong>{fromMetrics.occupiedArea.toFixed(0)} <i>→</i> {toMetrics.occupiedArea.toFixed(0)}</strong><CompareDeltaValue value={comparison.delta.occupiedArea} polarity="lower-is-better" digits={0} suffix="CELLS" /></article>
+            <article><small>MEAN MOVEMENT</small><strong>{(fromMetrics.meanTransportTimeTicks / 1000).toFixed(3)} <i>→</i> {(toMetrics.meanTransportTimeTicks / 1000).toFixed(3)} s</strong><CompareDeltaValue value={comparison.delta.meanTransportTimeTicks / 1000} polarity="lower-is-better" suffix="s" /></article>
           </>}
         </div>
         <section className="run-guardrails">
@@ -2558,7 +2555,7 @@ function RunsOverview({
           </section>
           <section>
             <header><span>CHANGED LOSS EVIDENCE</span><b>{changedLosses.length} OBSERVED SHIFTS</b></header>
-            <div className="run-loss-list">{changedLosses.length ? changedLosses.map((bucket) => <article key={bucket.id}><b>{bucket.label}</b><strong>{bucket.from?.score.toFixed(6) ?? "—"} <i>→</i> {bucket.to?.score.toFixed(6) ?? "—"} <em>{signedRunDelta(bucket.scoreDelta, 6)}</em></strong><span>LEADER {bucket.from?.leadingContributor?.label ?? "—"} → {bucket.to?.leadingContributor?.label ?? "—"}</span></article>) : <p>No ranked loss score or leading contributor changed.</p>}</div>
+            <div className="run-loss-list">{changedLosses.length ? changedLosses.map((bucket) => <article key={bucket.id}><b>{bucket.label}</b><strong>{bucket.from?.score.toFixed(6) ?? "—"} <i>→</i> {bucket.to?.score.toFixed(6) ?? "—"} <CompareDeltaValue value={bucket.scoreDelta} polarity="lower-is-better" digits={6} as="em" /></strong><span>LEADER {bucket.from?.leadingContributor?.label ?? "—"} → {bucket.to?.leadingContributor?.label ?? "—"}</span></article>) : <p>No ranked loss score or leading contributor changed.</p>}</div>
           </section>
         </div>
         <footer><span>This comparison is observed evidence. It does not choose the next factory intervention.</span><nav><a href={comparison.navigation.fromFactoryRoute}>OPEN CONTROL FACTORY</a><a href={comparison.navigation.toFactoryRoute}>OPEN INTERVENTION FACTORY</a><a href={`/${encodeURIComponent(snapshot.project.id)}/investigations${sourceInvestigation ? `/${encodeURIComponent(sourceInvestigation)}` : ""}?from=${encodeURIComponent(comparison.from.run.id)}&to=${encodeURIComponent(comparison.to.run.id)}`}>RETAIN IN INVESTIGATION</a></nav></footer>
