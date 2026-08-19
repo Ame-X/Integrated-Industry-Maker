@@ -48,14 +48,15 @@ export function InvestigationCreateForm({
       <h2>Open an industrial question</h2>
       <p>The current compatible operating Run, leading diagnostic, and verified commissioned Design lineage become immutable anchors.</p>
     </div>
-    <label>ID<input
+    <label className="wide investigation-id-field">ID<input
       name="id"
       required
       className="kebab-id"
       pattern={KEBAB_ID_PATTERN}
-      title="Use lowercase letters, digits, and internal hyphens"
+      title={exampleId}
       placeholder={exampleId}
       defaultValue={draftId}
+      data-testid="investigation-create-id"
       aria-invalid={Boolean(collision || error)}
       onInput={(event) => setTypedId(event.currentTarget.value)}
     /></label>

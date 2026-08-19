@@ -29,6 +29,7 @@ const checks: Check[] = [
       "packages/inm-studio/src/workbench-list-layout.test.ts",
       "packages/inm-studio/src/factory-presentation.test.ts",
       "packages/inm-studio/src/investigation-authoring-hash.test.ts",
+      "packages/inm-studio/src/investigation-id-field.test.ts",
       "packages/inm-studio/src/investigation-next-action.test.tsx",
       "packages/inm-studio/src/investigation-verifying.test.tsx",
       "packages/inm-studio/src/investigation-workbench.test.tsx",
