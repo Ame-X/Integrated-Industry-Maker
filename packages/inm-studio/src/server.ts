@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { watch as watchProjectFiles, type FSWatcher } from "node:fs";
-import { mkdir, readFile, readdir, realpath } from "node:fs/promises";
+import { mkdir, readFile, realpath } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import {
@@ -67,6 +67,7 @@ import { StudioOperationRegistry } from "./operation-registry";
 import { completedProjectRefresh, projectRefreshProbePath } from "./evidence-watch";
 import { projectIndexRunCount } from "./project-index";
 import { studioWatchMessage } from "./watch-protocol";
+import { countCatalogInventory } from "./catalog-inventory-fs";
 
 const { values, positionals } = parseArgs({
   args: process.argv.slice(2),
@@ -218,35 +219,21 @@ async function workspaceProjects() {
   return [{ id: manifest.id, name: manifest.name, path: inputDir, isDefault: true }];
 }
 
-async function countAssetDirectories(projectDir: string, kind: "devices" | "resources"): Promise<number> {
-  const entries = await readdir(join(projectDir, "assets", kind), { withFileTypes: true });
-  return entries.filter((entry) => !entry.name.startsWith(".") && entry.isDirectory()).length;
-}
-
-async function countProcessFiles(projectDir: string): Promise<number> {
-  const entries = await readdir(join(projectDir, "processes"), { withFileTypes: true });
-  return entries.filter((entry) => !entry.name.startsWith(".") && entry.isFile() && entry.name.endsWith(".process.json")).length;
-}
-
 async function loadProjectIndex() {
   const projects = await workspaceProjects();
   const summaries = await Promise.all(projects.map(async (summary) => {
     const manifest = manifestSchema.parse(await readJson(join(summary.path, "inm.json")));
     const blueprint = blueprintSchema.parse(await readJson(join(summary.path, "blueprints", `${manifest.defaultBlueprint}.blueprint.json`)));
     const world = worldSchema.parse(await readJson(join(summary.path, "worlds", `${manifest.defaultWorld}.world.json`)));
-    const [resourceAssets, deviceAssets, processes, allRuns] = await Promise.all([
-      countAssetDirectories(summary.path, "resources"),
-      countAssetDirectories(summary.path, "devices"),
-      countProcessFiles(summary.path),
+    const [inventory, allRuns] = await Promise.all([
+      countCatalogInventory(summary.path),
       listRuns(summary.path),
     ]);
     return {
       id: summary.id,
       name: summary.name,
       isDefault: summary.isDefault,
-      resourceAssets,
-      deviceAssets,
-      processes,
+      ...inventory,
       deviceInstances: blueprint.devices.length,
       connections: blueprint.connections.length,
       logisticsNetworks: blueprint.logisticsNetworks.length,

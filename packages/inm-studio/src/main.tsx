@@ -15,6 +15,7 @@ import { InvestigationWorkbench } from "./investigation-workbench";
 import { parseStudioWatchMessage } from "./watch-protocol";
 import { filterCatalogItems, selectCatalogAsset } from "./catalog-selection";
 import { CompareDeltaValue, signedCompareDelta } from "./run-comparison-delta";
+import { catalogFamilyCopy, catalogInventoryCount } from "./catalog-inventory";
 
 type Status = "idle" | "sleeping" | "waiting-input" | "processing" | "blocked-output" | "unpowered" | "failed";
 type StudioSupervisorStatus = {
@@ -70,6 +71,7 @@ interface ProjectSummary {
   resourceAssets: number;
   deviceAssets: number;
   processes: number;
+  routes: number;
   deviceInstances: number;
   connections: number;
   logisticsNetworks: number;
@@ -1776,7 +1778,7 @@ function AssetBrowser({ data, initialKind = "devices", initialId, onNavigate, on
   return <div className="modal-backdrop" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}>
     <section className="asset-browser" role="dialog" aria-modal="true" aria-label="Project assets">
       <header className="asset-browser-header">
-        <div><span className="eyebrow">PROJECT CATALOG</span><h2>{data.name}</h2><p>Self-contained · {data.assets.devices.length} devices · {data.assets.resources.length} resources · {data.assets.processes.length} processes · {data.assets.routes.length} routes</p></div>
+        <div><span className="eyebrow">PROJECT CATALOG</span><h2>{data.name}</h2><p>{catalogFamilyCopy({ devices: data.assets.devices.length, resources: data.assets.resources.length, processes: data.assets.processes.length, routes: data.assets.routes.length })}</p></div>
         <button className="icon-button" onClick={onClose} aria-label="Close asset browser">×</button>
       </header>
       <div className="asset-browser-body">
@@ -2044,7 +2046,7 @@ function ProjectLauncher({ index }: { index: ProjectIndex }) {
         <div className="project-card-top"><span className="project-monogram">{project.name.slice(0, 2).toUpperCase()}</span>{project.isDefault && <em>DEFAULT</em>}</div>
         <div className="project-diagram" aria-hidden="true"><i /><i /><i /><span /><span /></div>
         <h3>{project.name}</h3><code>/{project.id}</code>
-        <div className="project-stats"><span><b>{project.deviceInstances}</b> devices</span><span><b>{project.resourceNodes}</b> deposits</span><span><b>{project.connections}</b> local links</span><span><b>{project.logisticsNetworks}</b> station nets</span><span><b>{project.deviceAssets + project.resourceAssets + project.processes}</b> catalog</span><span><b>{project.runs}</b> runs</span></div>
+        <div className="project-stats"><span><b>{project.deviceInstances}</b> devices</span><span><b>{project.resourceNodes}</b> deposits</span><span><b>{project.connections}</b> local links</span><span><b>{project.logisticsNetworks}</b> station nets</span><span><b>{catalogInventoryCount(project)}</b> catalog</span><span><b>{project.runs}</b> runs</span></div>
         <div className="project-card-footer"><span>{project.regions} INDUSTRIAL {project.regions === 1 ? "ZONE" : "ZONES"}</span><strong>OPEN PROJECT →</strong></div>
       </a>)}</div> : <div className="empty-projects"><span>NO PROJECTS</span><p>Create one with <code>inm project create</code>, then refresh this page.</p></div>}
     </section>
@@ -2075,7 +2077,7 @@ function ProjectHeader({ indexName, data, overview, view, loading, selectedRun, 
     { view: "investigations", label: "INVESTIGATE" },
     { view: "experiments", label: "EXPERIMENTS", count: overview.counts.experiments },
     { view: "analysis", label: "ANALYSIS", count: overview.diagnostics.length },
-    { view: "catalog", label: "CATALOG", count: overview.counts.resourceAssets + overview.counts.deviceAssets + overview.counts.processes + overview.counts.routes },
+    { view: "catalog", label: "CATALOG", count: catalogInventoryCount(overview.counts) },
   ];
   const destination = (target: StudioView) => target === "overview" ? projectPath(data.projectId)
     : target === "catalog" ? catalogPath(data.projectId)
