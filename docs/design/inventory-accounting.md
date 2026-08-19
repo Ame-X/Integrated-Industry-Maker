@@ -64,7 +64,7 @@ This is inventory accounting, not lot-card control. CONWIP still counts released
 
 Immutable run `metrics.json` owns the complete machine-readable accounting. `report.md` prints the summary plus Resource and physical-location tables. Compare/Benchmark snapshots preserve the complete baseline/candidate tables and exact per-Resource and per-location deltas.
 
-`inm simulate` human output lists equivalent and raw WIP for scored Resources and their leading physical locations; its bounded JSON summary retains the complete accounting object. `inm inspect` exposes the authored unit/factors even without a run and, when a hash-compatible run exists, projects the same accounting plus a separate Objective tradeoff view through the V13 workbench. That view reconciles the complete score breakdown, ranks Resources and locations by equivalent contribution, and keeps raw item counts beside them. Studio Overview links selectable Buffer and in-process Device locations and local connections directly into the same immutable Factory replay; Factory renders the ranked equivalent and raw values without recomputation. Station-route locations remain exact typed evidence even when the current spatial selection contract has no network-route object focus.
+`inm simulate` human output lists equivalent and raw WIP for scored Resources and their leading physical locations; its bounded JSON summary retains the complete accounting object. `inm inspect` exposes the authored unit/factors even without a run and, when a hash-compatible run exists, projects the same accounting plus a separate Objective tradeoff view through the V13 workbench. That view reconciles the complete score breakdown, ranks Resources and locations by equivalent contribution, and keeps raw item counts beside them. Studio Overview links selectable Buffer and in-process Device locations and local connections directly into the same immutable Factory replay; its Objective-tradeoff headline formats average equivalent units, raw WIP items, and total raw items as three separated phrases so those figures cannot glue into one glyph stream. Factory renders the ranked equivalent and raw values without recomputation. Station-route locations remain exact typed evidence even when the current spatial selection contract has no network-route object focus.
 
 Total inventory remains visible so excluded raw, support, scrap, and finished stock can be diagnosed. It never silently contributes to the WIP score.
 
@@ -83,7 +83,7 @@ Current Design Run `803e348a6c6d…` re-evaluates the three fixed small-batch ba
 - Immutable report: `packages/inm-core/src/artifacts.ts`
 - Comparison evidence: `packages/inm-core/src/blueprint-comparison.ts`
 - Shared workbench: `packages/inm-core/src/workbench.ts`
-- Human/Agent and Studio projection: `packages/inm-cli/src/commands.ts`, `packages/inm-studio/src/main.tsx`
+- Human/Agent and Studio projection: `packages/inm-cli/src/commands.ts`, `packages/inm-studio/src/main.tsx`, `packages/inm-studio/src/overview-wip-headline.ts`
 
 ## Verification
 
