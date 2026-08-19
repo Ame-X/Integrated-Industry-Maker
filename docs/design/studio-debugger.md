@@ -74,7 +74,7 @@ The Performance panel exposes tracked-lot completion, on-time service, mean/p95 
 
 ## Factory-object inspection
 
-Devices and physical belt cells are direct selection targets in the 3D scene. Selection is project-scoped, toggles on a second click, clears on empty-space click or Escape, and is discarded when navigating to another project. A selected object receives an explicit scene highlight while its DOM inspector remains usable independently of the canvas.
+Devices and physical belt cells are direct selection targets in the 3D scene. When nothing is selected, the Factory viewport keeps the machine-state legend and the `CLICK A MACHINE OR BELT INSPECT INDUSTRIAL STATE` hint on one bottom chrome so they never occupy the same pixels; the trailing phrase is emphasis, not a button. Selection is project-scoped, toggles on a second click, clears on empty-space click or Escape, and is discarded when navigating to another project. A selected object receives an explicit scene highlight while its DOM inspector remains usable independently of the canvas.
 
 The Device inspector joins compiled and measured semantics in one local view:
 
@@ -104,6 +104,7 @@ Inspectors are navigation and debugging surfaces only. They contain no Blueprint
 - Factory presentation policy: `packages/inm-studio/src/factory-presentation.ts`
 - Factory replay transport: `packages/inm-studio/src/factory-replay-controls.ts`
 - Project-scoped selection state: `packages/inm-studio/src/selection.ts`
+- Factory viewport overlay layout: `packages/inm-studio/src/factory-viewport-overlays.ts`
 - Styling: `packages/inm-studio/src/styles.css`
 
 ## Verification
@@ -128,6 +129,7 @@ Run-comparison QA additionally opens the copied `100-simulate → 101-simulate` 
 - Preserve stable project URLs and project-qualified asset requests.
 - Test empty projects/runs and avoid writing a baseline on view.
 - Validate visual changes in an actual browser.
+- Keep the Factory status legend and the unselected-scene inspect hint on separate pixels so the full `CLICK A MACHINE OR BELT INSPECT INDUSTRIAL STATE` line stays readable.
 
 ## Known next gaps
 
