@@ -13,6 +13,7 @@ import { ExperimentWorkbench } from "./experiment-workbench";
 import { DesignWorkbench } from "./design-workbench";
 import { InvestigationWorkbench } from "./investigation-workbench";
 import { parseStudioWatchMessage } from "./watch-protocol";
+import { formatOverviewWipHeadline } from "./overview-wip-headline";
 
 type Status = "idle" | "sleeping" | "waiting-input" | "processing" | "blocked-output" | "unpowered" | "failed";
 type StudioSupervisorStatus = {
@@ -2427,7 +2428,7 @@ function ProjectOverview({ snapshot, onNavigate, onDiagnostic, onDiagnosticFocus
               onObjectiveTradeoff(snapshot.objectiveEvidence!.runId, location.subject);
             }}
           ><span><strong>{location.physicalLocation}</strong><code>{location.resource} · {location.kind} · {location.averageInventory.toFixed(2)} raw avg · ×{location.equivalentUnitsPerItem}</code></span><b>{location.averageWipEquivalentUnits.toFixed(2)}<small> EQUIV · {(location.shareOfAverageWip * 100).toFixed(1)}%</small></b></a>)}</div>
-          <footer><span>{snapshot.inventoryAccounting.averageWipEquivalentUnits.toFixed(2)} average {snapshot.inventoryAccounting.wipEquivalentUnit}</span><span>{snapshot.inventoryAccounting.averageRawWipInventory.toFixed(2)} raw WIP items</span><span>{snapshot.inventoryAccounting.averageTotalInventory.toFixed(2)} total raw items</span></footer>
+          <footer data-testid="overview-wip-headline">{formatOverviewWipHeadline(snapshot.inventoryAccounting)}</footer>
           <p className="objective-interpretation">Objective accounting evidence, not proof that the inventory is avoidable.</p>
         </> : <div className="overview-empty"><span>Create a compatible immutable run to measure the Objective's WIP scope.</span></div>}
         <code>{snapshot.objective.wipAccounting.unit} · {snapshot.objective.wipAccounting.resources.map((entry) => `${entry.resource}×${entry.equivalentUnitsPerItem}`).join(" · ") || "no scored Resources"}</code>
