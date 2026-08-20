@@ -2,7 +2,7 @@
 
 Status: task-oriented project Overview, stable workbench/experiment/candidate/investigation/object routes, shared Benchmark, Candidate, Design, persistent Investigation, and immutable Run-comparison workbenches, searchable asset catalog and diagnostics, direct factory-object inspection, and immutable run replay implemented.
 
-Related: [[docs/design/project-boundaries]], [[docs/design/development-operations]], [[docs/design/operator-workbench]], [[docs/design/operation-workbench]], [[docs/design/experiment-workbench]], [[docs/design/industrial-investigations]], [[docs/design/material-treatment]], [[docs/design/production-modes]], [[docs/design/lot-tracking]], [[docs/design/equipment-changeover]], [[docs/design/quality-flow]], [[docs/design/simulation-runtime]], [[docs/CLI]], [[plans/operator-interaction-refinement]].
+Related: [[docs/design/project-boundaries]], [[docs/design/development-operations]], [[docs/design/operator-workbench]], [[docs/design/operation-workbench]], [[docs/design/experiment-workbench]], [[docs/design/industrial-investigations]], [[docs/design/material-treatment]], [[docs/design/production-modes]], [[docs/design/lot-tracking]], [[docs/design/equipment-changeover]], [[docs/design/quality-flow]], [[docs/design/simulation-runtime]], [[docs/CLI]], [[plans/operator-interaction-refinement]], [[plans/studio-listed-historical-run-shell]].
 
 ## Scope
 
@@ -14,7 +14,7 @@ The root route presents available projects. Selecting one follows its real `/<pr
 
 ## Project orientation API
 
-`GET /api/projects/<project-id>/overview` returns the exact Core [[docs/design/operator-workbench]] snapshot used by `inm inspect --json`. Optional World, Blueprint, Production Plan, Scenario, and Objective query selectors are explicit and never fall back when invalid. The endpoint is read-only and does not select a run, execute a Benchmark, preview a Candidate, or create Studio state. The project Overview renders its selection and hashes, Objective/contracts, target-rate readiness, prioritized active diagnostics, recent immutable evidence, proposals, and operation descriptors. Workbench V14 exposes normalized broad or exact-loss Program focus and renders it in the Design Program list/contract. It also renders conserved V8 tracked-lot queue contributors with exact location, route/step/process, Resource, lots, segments, duration, and share. Design evidence currentness includes driver selection and selection-scoped execution identity; Studio distinguishes direct-current, verified commissioned, historical, and invalid runs, ignores unrelated catalog-inventory churn, and opens the same authority selected by CLI. Commissioned lineage links to the exact applied Candidate and stays read-only. A bounded disposition appears as a dedicated evidence panel with its exact target/value, candidate counts, locked decision bases, invalidation boundary, and route to the source Design Run. The physical bucket remains in the realized-loss chain with a `BOUNDED DEFERRED` label, while only its exact diagnostic is removed from the active queue. After that queue is exhausted, the Overview renders the compatible Run's exact score components and WIP Resource score contributors as a non-causal Objective tradeoff; its action opens the run-qualified Factory observation rather than a generic Runs page. The richer `/data` endpoint separately supplies Factory replay data and its selected immutable run.
+`GET /api/projects/<project-id>/overview` returns the exact Core [[docs/design/operator-workbench]] snapshot used by `inm inspect --json`. Optional World, Blueprint, Production Plan, Scenario, and Objective query selectors are explicit and never fall back when invalid. The endpoint is read-only and does not select a run, execute a Benchmark, preview a Candidate, or create Studio state. The project Overview renders its selection and hashes, Objective/contracts, target-rate readiness, prioritized active diagnostics, recent immutable evidence, proposals, and operation descriptors. Workbench V14 exposes normalized broad or exact-loss Program focus and renders it in the Design Program list/contract. It also renders conserved V8 tracked-lot queue contributors with exact location, route/step/process, Resource, lots, segments, duration, and share. Design evidence currentness includes driver selection and selection-scoped execution identity; Studio distinguishes direct-current, verified commissioned, historical, and invalid runs, ignores unrelated catalog-inventory churn, and opens the same authority selected by CLI. Commissioned lineage links to the exact applied Candidate and stays read-only. A bounded disposition appears as a dedicated evidence panel with its exact target/value, candidate counts, locked decision bases, invalidation boundary, and route to the source Design Run. The physical bucket remains in the realized-loss chain with a `BOUNDED DEFERRED` label, while only its exact diagnostic is removed from the active queue. After that queue is exhausted, the Overview renders the compatible Run's exact score components and WIP Resource score contributors as a non-causal Objective tradeoff; its action opens the run-qualified Factory observation rather than a generic Runs page. The richer `/data` endpoint separately supplies Factory replay data and its selected immutable run. A listed historical operating Run such as memory-fab `098-simulate` stays addressable from Investigation OPEN EVIDENCE. Studio keeps the project shell and tabs and shows an honest historical / not-current-engine Factory state instead of evicting to PROJECT UNAVAILABLE or substituting current-engine replay under that id. An unknown or crafted `?run=` remains a distinct fail-closed identity.
 
 The Overview first presents one deterministic operator recommendation derived only from the shared snapshot, followed by compact effective-selection context, the active issue and Candidate queues, delivery contracts, and recent immutable evidence. Advanced operation cards are collapsed by default so capability inventory does not compete with the next decision. When expanded they project the shared [[docs/design/operation-workbench]] contract: before invocation they state effect, selection scope, guards, and exact CLI reproduction. Copy controls acknowledge success or failure. Validation, analysis, planning, and simulation run through project-qualified operation endpoints; progress/failure and completed results are textual dialogs, and the result labels the actual write set rather than the descriptor's possible writes. Simulation refreshes Overview/Runs/Factory from its immutable artifact. Benchmark and Candidate routes invoke the same Core operation layer while retaining their richer comparison and guarded-review workbenches.
 
@@ -34,7 +34,7 @@ The workbench lists project-local locked Benchmarks and Candidate Change Sets, d
 
 ## Investigation workbench
 
-`/<project>/investigations` lists compact project-local inquiries; `/<project>/investigations/<id>` reopens one exact [[docs/design/industrial-investigations]] chain without loading dense Factory replay data. The workbench shows the question and selection, manifest identity, current Core handoff, current/historical/missing/invalid evidence anchors, exact CLI and Studio evidence navigation, immutable observation/hypothesis/decision entries, and explicit create/append forms.
+`/<project>/investigations` lists compact project-local inquiries; `/<project>/investigations/<id>` reopens one exact [[docs/design/industrial-investigations]] chain without loading dense Factory replay data. The workbench shows the question and selection, manifest identity, current Core handoff, current/historical/missing/invalid evidence anchors, exact CLI and Studio evidence navigation, immutable observation/hypothesis/decision entries, and explicit create/append forms. OPEN EVIDENCE on a listed historical operating Run keeps the owning project shell; if that Run is not current-engine, Factory shows the listed identity as historical rather than wiping the project.
 
 Creating freezes current compatible evidence. Appending requires a chosen human/Agent author and kind; hypothesis and decision fields enforce their additional expected-effect or disposition boundary. The form may name one reviewed Candidate plus a new evidence-anchor id, capture the current factory observation, or capture the exact Run pair supplied by the comparison route; those modes are mutually exclusive and only an observation may introduce operating evidence. Core resolves the Candidate receipt or Run identities, comparison hash, TO context, and diagnostic, and the introducing entry may cite the new anchor immediately. The server delegates every write and currentness check to Core, then returns the complete shared inspection projection. Opening, reloading, selecting, or following an evidence link never manufactures prose or edits industrial state.
 
@@ -68,11 +68,13 @@ Subtle floor sections, boundary lines, asymmetric fill lighting, and progressive
 
 Overview retains labels for selected, bottleneck, or non-idle equipment, while work-cell and focus restore all nearby equipment identities; detailed status, Process, and Resource text still appears only for selected, bottleneck, or non-idle equipment. A physical status beacon, progress surface, selection ring, and bottleneck ring retain runtime evidence at every scale without forcing every Device to carry a permanent telemetry stack. Sorter stage start/finish, power loss/restoration, breakdown, and recovery events drive the attachment's own visible status. Opening or scrubbing never runs a hidden simulation.
 
+Replay transport is presentation-only over the selected immutable run. Reaching the last tick stops playback and relabels Play as Replay with an explicit `AT END` marker; activating Replay restarts from tick 0 and plays. A live Play control must not remain a silent no-op at end-of-track. RESET still jumps to the start without playing and may stay beside Replay. The timeline range steps 100 ticks (0.1 s). On the Factory surface, Space or K play, pause, or replay from the end; J and L step 1 s; arrow keys step 0.1 s. Those keys do not steal text fields or modified browser shortcuts. Narrow viewports may hide RESET and speed buttons; Replay remains visible.
+
 The Performance panel exposes tracked-lot completion, on-time service, mean/p95 cycle time, queue/process/transport decomposition, tardiness, equipment changeovers, and setup work when the Objective target belongs to a lot family. These values come only from the selected immutable run.
 
 ## Factory-object inspection
 
-Devices and physical belt cells are direct selection targets in the 3D scene. Selection is project-scoped, toggles on a second click, clears on empty-space click or Escape, and is discarded when navigating to another project. A selected object receives an explicit scene highlight while its DOM inspector remains usable independently of the canvas.
+Devices and physical belt cells are direct selection targets in the 3D scene. When nothing is selected, the Factory viewport keeps the machine-state legend and the `CLICK A MACHINE OR BELT INSPECT INDUSTRIAL STATE` hint on one bottom chrome so they never occupy the same pixels; the trailing phrase is emphasis, not a button. Selection is project-scoped, toggles on a second click, clears on empty-space click or Escape, and is discarded when navigating to another project. A selected object receives an explicit scene highlight while its DOM inspector remains usable independently of the canvas.
 
 The Device inspector joins compiled and measured semantics in one local view:
 
@@ -96,31 +98,38 @@ Inspectors are navigation and debugging surfaces only. They contain no Blueprint
 - Shared Investigation storage/currentness: `packages/inm-core/src/investigation.ts`
 - Immutable Run comparison and historical Workbench projection: `packages/inm-core/src/run-comparison.ts`, `packages/inm-core/src/workbench.ts`
 - Project/run data server: `packages/inm-studio/src/server.ts`
+- Listed historical operating-run identity: `packages/inm-studio/src/listed-operating-run.ts`
 - React/Three UI: `packages/inm-studio/src/main.tsx`
 - Investigation UI: `packages/inm-studio/src/investigation-workbench.tsx`
 - Factory presentation policy: `packages/inm-studio/src/factory-presentation.ts`
+- Factory replay transport: `packages/inm-studio/src/factory-replay-controls.ts`
 - Project-scoped selection state: `packages/inm-studio/src/selection.ts`
+- Factory viewport overlay layout: `packages/inm-studio/src/factory-viewport-overlays.ts`
 - Styling: `packages/inm-studio/src/styles.css`
 
 ## Verification
 
 ```bash
+bun test packages/inm-studio/src/factory-replay-controls.test.ts
 bun test packages/inm-studio
 bun run inm studio serve examples/ironworks --port 4178 --no-open
 ```
 
-Browser QA should verify `/`, the project Overview, direct/reloaded/back-forward `factory`, `runs`, `catalog`, `analysis`, experiment, Candidate, Design, and Investigation routes, diagnostic/asset/factory-object/evidence-anchor deep links, Investigation currentness and reasoning layout, proposal preview/verdict/patch, two-step write confirmation without triggering it on checked-in examples, catalog/diagnostic filtering, run selection, timeline controls, direct Device/belt-cell selection, Device-to-connection and connection-to-Device navigation, replay-tick telemetry, physical port contracts, buffer partitions, responsive inspector layout, and console errors. API tests on temporary projects must cover Investigation create/append/reopen, actual Candidate apply, stale rejection, and no preview writes. Merely confirming that the HTTP server responds does not prove the UI.
+Browser QA should verify `/`, the project Overview, direct/reloaded/back-forward `factory`, `runs`, `catalog`, `analysis`, experiment, Candidate, Design, and Investigation routes, diagnostic/asset/factory-object/evidence-anchor deep links, Investigation currentness and reasoning layout, proposal preview/verdict/patch, two-step write confirmation without triggering it on checked-in examples, catalog/diagnostic filtering, run selection, timeline controls including end-of-track Replay and Space/J/K/L/arrow scrub, direct Device/belt-cell selection, Device-to-connection and connection-to-Device navigation, replay-tick telemetry, physical port contracts, buffer partitions, responsive inspector layout, and console errors. API tests on temporary projects must cover Investigation create/append/reopen, actual Candidate apply, stale rejection, and no preview writes. Merely confirming that the HTTP server responds does not prove the UI.
 
 Run-comparison QA additionally opens the copied `100-simulate → 101-simulate` memory-fab route, confirms its exact deltas and `etch-1 → probe-1` queue leader, follows one changed subject to `?run=100-simulate` and `?run=101-simulate`, and verifies each Factory Blueprint hash, observation brief, and selected inspector remain bound to that Run.
 
 ## Change checklist
 
+- Keep OPEN EVIDENCE on a listed historical operating Run inside the project shell; never map that listed id to PROJECT UNAVAILABLE or current-engine replay.
 - Keep Studio read-only with respect to Blueprint, Benchmark locks, and run history.
+- Keep Factory replay Play honest at end-of-track and keep timeline keyboard steps at human scale.
 - Add new industrial semantics to compiled/analysis data before rendering them.
 - Keep equipment profiles generic and asset-selected; never infer project appearance from an asset id.
 - Preserve stable project URLs and project-qualified asset requests.
 - Test empty projects/runs and avoid writing a baseline on view.
 - Validate visual changes in an actual browser.
+- Keep the Factory status legend and the unselected-scene inspect hint on separate pixels so the full `CLICK A MACHINE OR BELT INSPECT INDUSTRIAL STATE` line stays readable.
 
 ## Known next gaps
 

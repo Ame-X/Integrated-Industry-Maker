@@ -65,6 +65,11 @@ import {
 } from "@inm/core";
 import { StudioOperationRegistry } from "./operation-registry";
 import { completedProjectRefresh, projectRefreshProbePath } from "./evidence-watch";
+import {
+  listedOperatingRunRequest,
+  shouldOpenRequestedRunReplay,
+  type ListedOperatingRunRequest,
+} from "./listed-operating-run";
 import { studioWatchMessage } from "./watch-protocol";
 
 const { values, positionals } = parseArgs({
@@ -276,14 +281,32 @@ function layoutRegions(regions: Array<{ id: string; name: string; kind: "industr
   };
 }
 
+async function listedRunRequest(projectDir: string, runName?: string | null): Promise<ListedOperatingRunRequest> {
+  const listed = (await listRuns(projectDir)).map((run) => ({
+    name: run.name,
+    engineVersion: run.manifest.engineVersion,
+  }));
+  return listedOperatingRunRequest(runName, listed, ENGINE_VERSION);
+}
+
 async function loadStudioData(projectId: string, runName?: string, selection: ProjectSelection = {}) {
   const projectDir = await projectDirectory(projectId);
   const [experiments, designPrograms] = await Promise.all([listBlueprintBenchmarks(projectDir), listDesignPrograms(projectDir)]);
-  const runs = (await listRuns(projectDir)).filter((run) => run.manifest.engineVersion === ENGINE_VERSION && run.manifest.selection.blueprint);
+  const allRuns = await listRuns(projectDir);
+  const requestedRunIdentity = listedOperatingRunRequest(
+    runName,
+    allRuns.map((run) => ({ name: run.name, engineVersion: run.manifest.engineVersion })),
+    ENGINE_VERSION,
+  );
+  const runs = allRuns.filter((run) => run.manifest.engineVersion === ENGINE_VERSION && run.manifest.selection.blueprint);
   const defaultLoaded = await loadFactoryProject(projectDir, selection);
   const defaultProject = compileFactoryProject(defaultLoaded);
-  const requestedRun = runName ? runs.find((run) => run.name === runName) : undefined;
-  if (runName && !requestedRun) throw new Error(`Unknown compatible immutable run '${runName}' in project '${projectId}'`);
+  const requestedRun = shouldOpenRequestedRunReplay(requestedRunIdentity)
+    ? runs.find((run) => run.name === runName)
+    : undefined;
+  if (runName && requestedRunIdentity.state === "unknown") {
+    throw new Error(`Unknown compatible immutable run '${runName}' in project '${projectId}'`);
+  }
   const requestedLoaded = requestedRun ? await loadFactoryProject(projectDir, requestedRun.manifest.selection) : undefined;
   const requestedBlueprint = requestedRun
     ? blueprintSchema.parse(await readJson(join(requestedRun.path, "blueprint.json")))
@@ -295,7 +318,7 @@ async function loadStudioData(projectId: string, runName?: string, selection: Pr
     throw new Error(`Immutable run '${requestedRun.name}' is not compatible with the exact selected project hashes`);
   }
   const selected = requestedRun
-    ?? (!runName ? runs.filter((run) => run.manifest.decision !== "REVERT"
+    ?? (!runName || requestedRunIdentity.state === "historical" ? runs.filter((run) => run.manifest.decision !== "REVERT"
       && run.manifest.selection.world === defaultProject.selection.world
       && run.manifest.selection.blueprint === defaultProject.selection.blueprint
       && run.manifest.selection.productionPlan === defaultProject.selection.productionPlan
@@ -586,6 +609,7 @@ async function loadStudioData(projectId: string, runName?: string, selection: Pr
     metrics,
     sourceLotServices,
     selectedRun: selected?.name ?? null,
+    requestedRun: requestedRunIdentity,
     runs: compatibleRuns.map((run) => ({
       name: run.name,
       score: run.score,
@@ -691,12 +715,16 @@ const server = Bun.serve({
         if (request.method !== "GET") return Response.json({ code: "studio.method-not-allowed", error: "Method not allowed" }, { status: 405 });
         const projectDir = await projectDirectory(decoded(bootstrapMatch[1]!));
         const requestedRunId = url.searchParams.get("run");
-        const overview = requestedRunId
+        const requested = await listedRunRequest(projectDir, requestedRunId);
+        const overview = requestedRunId && requested.state !== "historical"
           ? await openRunProjectWorkbenchSnapshot(projectDir, requestedRunId)
           : await openProjectWorkbenchSnapshot(projectDir, projectSelection(url));
         return Response.json({
           overview,
-          observation: buildFactoryObservationBrief(overview, requestedRunId ?? undefined),
+          observation: buildFactoryObservationBrief(
+            overview,
+            requested.state === "current" ? requestedRunId ?? undefined : undefined,
+          ),
         });
       }
 
@@ -705,10 +733,14 @@ const server = Bun.serve({
         if (request.method !== "GET") return Response.json({ code: "studio.method-not-allowed", error: "Method not allowed" }, { status: 405 });
         const projectDir = await projectDirectory(decoded(observationMatch[1]!));
         const requestedRunId = url.searchParams.get("run");
-        const snapshot = requestedRunId
+        const requested = await listedRunRequest(projectDir, requestedRunId);
+        const snapshot = requestedRunId && requested.state !== "historical"
           ? await openRunProjectWorkbenchSnapshot(projectDir, requestedRunId)
           : await openProjectWorkbenchSnapshot(projectDir, projectSelection(url));
-        return Response.json(buildFactoryObservationBrief(snapshot, requestedRunId ?? undefined));
+        return Response.json(buildFactoryObservationBrief(
+          snapshot,
+          requested.state === "current" ? requestedRunId ?? undefined : undefined,
+        ));
       }
 
       const investigationsMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/investigations$/);

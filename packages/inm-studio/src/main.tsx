@@ -13,6 +13,21 @@ import { ExperimentWorkbench } from "./experiment-workbench";
 import { DesignWorkbench } from "./design-workbench";
 import { InvestigationWorkbench } from "./investigation-workbench";
 import { parseStudioWatchMessage } from "./watch-protocol";
+import {
+  FACTORY_REPLAY_KEYBOARD_HELP,
+  FACTORY_REPLAY_RANGE_STEP_TICKS,
+  applyFactoryReplayCommand,
+  applyFactoryReplayPlay,
+  factoryReplayKeyboardCommand,
+  factoryReplayPlayDescription,
+  factoryReplayPlayLabel,
+  isFactoryReplayAtEnd,
+  isFactoryReplayPlayDisabled,
+} from "./factory-replay-controls";
+import {
+  historicalOperatingRunMessage,
+  type ListedOperatingRunRequest,
+} from "./listed-operating-run";
 
 type Status = "idle" | "sleeping" | "waiting-input" | "processing" | "blocked-output" | "unpowered" | "failed";
 type StudioSupervisorStatus = {
@@ -728,6 +743,7 @@ interface StudioData {
     analysisHash: string;
   }>;
   selectedRun: string | null;
+  requestedRun: ListedOperatingRunRequest;
   runs: Array<{ name: string; score: number; decision: string; blueprint: string; resultHash: string }>;
 }
 
@@ -2054,6 +2070,31 @@ function ProjectLoading({ projectId, onBack }: { projectId: string; onBack: () =
   return <div className="route-state"><div className="route-mark">INM</div><span>OPENING PROJECT</span><strong>{projectId}</strong><div className="loading-bar"><i /></div><button onClick={onBack}>← PROJECTS</button></div>;
 }
 
+function HistoricalOperatingRunState({
+  request, currentRunId, onOpenCurrent, onOpenRuns, onInvestigate,
+}: {
+  request: Extract<ListedOperatingRunRequest, { state: "historical" }>;
+  currentRunId: string | null;
+  onOpenCurrent: () => void;
+  onOpenRuns: () => void;
+  onInvestigate: () => void;
+}) {
+  return <section className="historical-operating-run" data-testid="historical-operating-run" role="status">
+    <div>
+      <span className="eyebrow">HISTORICAL OPERATING RUN</span>
+      <h2>THIS LISTED RUN IS NOT CURRENT-ENGINE</h2>
+      <code>{request.runId}</code>
+      <p>{historicalOperatingRunMessage(request)}</p>
+      <p>The Investigation OPEN EVIDENCE link remains a real listed artifact. The project stays open. Studio does not replay current-engine events under this historical id.</p>
+    </div>
+    <div className="historical-operating-run-actions">
+      {currentRunId && <button data-testid="open-current-factory" onClick={onOpenCurrent}>OPEN CURRENT FACTORY →</button>}
+      <button data-testid="open-runs-from-historical" onClick={onOpenRuns}>OPEN RUNS</button>
+      <button data-testid="open-investigations-from-historical" onClick={onInvestigate}>INVESTIGATE</button>
+    </div>
+  </section>;
+}
+
 function ProjectHeader({ indexName, data, overview, view, loading, selectedRun, onBack, onNavigate, onRefresh }: {
   indexName: string;
   data: StudioData;
@@ -2616,6 +2657,8 @@ function App() {
   const [runComparisonError, setRunComparisonError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const tickRef = useRef(0);
+  const playingRef = useRef(false);
   const [speed, setSpeed] = useState(4);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -2684,7 +2727,7 @@ function App() {
       }
       const next = await responseJson<StudioData>(await fetch(`/api/projects/${encodeURIComponent(projectId)}/data${query.size ? `?${query}` : ""}`));
       const bootstrapQuery = new URLSearchParams(next.selection);
-      if (next.selectedRun) bootstrapQuery.set("run", next.selectedRun);
+      if (next.requestedRun.state !== "historical" && next.selectedRun) bootstrapQuery.set("run", next.selectedRun);
       const bootstrap = await responseJson<{
         overview: ProjectWorkbenchSnapshot;
         observation: FactoryObservationBrief;
@@ -2694,8 +2737,9 @@ function App() {
       setOverview(bootstrap.overview);
       setObservation(bootstrap.observation);
       setSelection((current) => normalizeStudioSelection(next, current ?? studioRoute().selection));
-      setRun(next.selectedRun);
-      runRef.current = next.selectedRun;
+      const displayedRun = next.requestedRun.state === "historical" ? next.requestedRun.runId : next.selectedRun;
+      setRun(displayedRun);
+      runRef.current = displayedRun;
       projectRef.current = next.projectId;
       setTick(0);
       setPlaying(false);
@@ -3044,6 +3088,28 @@ function App() {
   }, [clearFactorySelection, closeRouteSurface, operationError, operationResult, operationStatus, routeView, selection]);
 
   const maxTick = data?.events.at(-1)?.tick ?? 0;
+  const replayAtEnd = isFactoryReplayAtEnd(tick, maxTick);
+  tickRef.current = tick;
+  playingRef.current = playing;
+  useEffect(() => {
+    if (routeView !== "factory") return;
+    const keydown = (event: KeyboardEvent) => {
+      const command = factoryReplayKeyboardCommand(event);
+      if (!command) return;
+      event.preventDefault();
+      const next = applyFactoryReplayCommand(command, {
+        playing: playingRef.current,
+        tick: tickRef.current,
+        maxTick,
+      });
+      playingRef.current = next.playing;
+      tickRef.current = next.tick;
+      setPlaying(next.playing);
+      setTick(next.tick);
+    };
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  }, [maxTick, routeView]);
   useEffect(() => {
     if (!playing || !data) return;
     let animation = 0;
@@ -3177,6 +3243,19 @@ function App() {
     </main>;
   }
 
+  if (data.requestedRun.state === "historical") {
+    return <main className={`project-shell ${loading ? "syncing" : ""}`}>
+      {header}
+      <HistoricalOperatingRunState
+        request={data.requestedRun}
+        currentRunId={data.selectedRun}
+        onOpenCurrent={() => openRun(data.selectedRun!)}
+        onOpenRuns={() => navigateView("runs")}
+        onInvestigate={() => navigateView("investigations")}
+      />
+    </main>;
+  }
+
   const frame = buildFrame(data, tick);
   const recent = frame.visibleEvents.slice(-8).reverse();
   const selectedRun = data.runs.find((item) => item.name === run);
@@ -3298,13 +3377,6 @@ function App() {
               <b>{data.assets.processes.length}</b> PROCESSES
             </span>
           </div>
-          {!selection && (
-            <div className="scene-selection-hint">
-              <i>⌖</i>
-              <span>CLICK A MACHINE OR BELT</span>
-              <b>INSPECT INDUSTRIAL STATE</b>
-            </div>
-          )}
           {selection && (
             <SceneInspector
               data={data}
@@ -3314,13 +3386,22 @@ function App() {
               onSelection={chooseSceneObject}
             />
           )}
-          <div className="legend">
-            {Object.entries(STATUS_COLORS).map(([status, color]) => (
-              <span key={status}>
-                <i style={{ background: color }} />
-                {status}
-              </span>
-            ))}
+          <div className="viewport-bottom-chrome" data-testid="factory-bottom-chrome">
+            <div className="legend" data-testid="factory-status-legend">
+              {Object.entries(STATUS_COLORS).map(([status, color]) => (
+                <span key={status}>
+                  <i style={{ background: color }} />
+                  {status}
+                </span>
+              ))}
+            </div>
+            {!selection && (
+              <div className="scene-selection-hint" data-testid="factory-inspect-hint">
+                <i>⌖</i>
+                <span>CLICK A MACHINE OR BELT</span>
+                <b>INSPECT INDUSTRIAL STATE</b>
+              </div>
+            )}
           </div>
         </div>
         <aside>
@@ -3998,11 +4079,25 @@ function App() {
           ))}
         </aside>
       </section>
-      <footer className="timeline">
-        <button className="play" onClick={() => setPlaying((value) => !value)}>
-          {playing ? "Ⅱ" : "▶"}
+      <footer className="timeline" title={FACTORY_REPLAY_KEYBOARD_HELP}>
+        <button
+          type="button"
+          className="play"
+          data-testid="factory-replay-play"
+          aria-label={factoryReplayPlayDescription(playing, replayAtEnd)}
+          title={factoryReplayPlayDescription(playing, replayAtEnd)}
+          disabled={isFactoryReplayPlayDisabled(maxTick)}
+          onClick={() => {
+            const next = applyFactoryReplayPlay(playing, tick, maxTick);
+            setPlaying(next.playing);
+            setTick(next.tick);
+          }}
+        >
+          {factoryReplayPlayLabel(playing, replayAtEnd)}
         </button>
         <button
+          type="button"
+          data-testid="factory-replay-reset"
           onClick={() => {
             setPlaying(false);
             setTick(0);
@@ -4012,11 +4107,15 @@ function App() {
         </button>
         <div className="time">
           <strong>{formatTick(tick)}</strong>
+          {replayAtEnd && !playing ? <em className="timeline-end" data-testid="factory-replay-at-end">AT END</em> : null}
           <input
-            aria-label="Timeline"
+            aria-label="Replay timeline"
+            data-testid="factory-replay-timeline"
+            title={FACTORY_REPLAY_KEYBOARD_HELP}
             type="range"
             min={0}
             max={maxTick}
+            step={FACTORY_REPLAY_RANGE_STEP_TICKS}
             value={tick}
             onChange={(event) => {
               setPlaying(false);
