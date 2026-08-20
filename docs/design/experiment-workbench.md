@@ -34,7 +34,9 @@ Studio exposes project-qualified endpoints:
 
 ```text
 GET  /api/projects/<project>/experiments
+GET  /api/projects/<project>/candidates
 POST /api/projects/<project>/experiments/<benchmark>/run
+GET  /api/projects/<project>/experiments/<benchmark>/candidates
 GET  /api/projects/<project>/experiments/<benchmark>/candidates/<candidate>/review
 POST /api/projects/<project>/experiments/<benchmark>/candidates/<candidate>/{preview,apply}
 ```
@@ -45,9 +47,11 @@ Closing or changing selection detaches the page observer; pressing `CANCEL` expl
 
 ## Stable navigation and accessible operation
 
-The project remains the root context. `/<project>/experiments/<benchmark>` is a stable, reloadable, shareable view. Closing the workbench returns to `/<project>`; browser history restores both states.
+The project remains the root context. `/<project>/experiments/<benchmark>` is a stable, reloadable, shareable view. Closing the workbench returns to `/<project>`; browser history restores both states. `/<project>/experiments/<benchmark>/candidates/<candidate>` keeps that workbench when the candidate id is not in the project; Studio names `UNKNOWN CANDIDATE` from the listed proposals and does not fetch a missing `.candidate.json` or print `ENOENT`, `studio.request-failed`, or a host filesystem path.
 
 The workbench uses a native dialog role, named buttons, ordinary buttons for experiment selection, stable test ids for programmatic execution, structured case rows, and textual verdict/diff output. Every locked and current-factory case owns a stable fragment anchor. Above the current-factory cases, one physical-capital ledger shows total build cost, recovered-versus-spent equipment/endpoint/line cost, area and transport-cell changes, plus the exact Objective boundary and remaining headroom. Objective constraints render beneath the corresponding case, open automatically when either side fails, and show current/baseline value, proposed/candidate value, direction, threshold, deficit, and pass transition. Candidate evaluation is not an immutable Factory Run, so these anchors reopen exact retained comparison evidence without inventing a replay identity. The 3D canvas is not required to operate or understand a Benchmark.
+
+A listed proposal must stay on the Experiment workbench even when its recorded review is stale or its metric snapshot predates a later field. Studio formats a missing or non-finite number as `—` instead of calling `toFixed` on `undefined`. This is presentation only: Core does not rewrite the receipt, and older `averageWip` is not synthesized into `averageWipEquivalentUnits`. A render throw must not unmount Studio into a blank project shell.
 
 ## V1 — shared evaluation
 
@@ -178,10 +182,12 @@ Immutable Design Run V3 requires the field in the seed and every successful Cand
 ## Verification
 
 ```bash
+bun test packages/inm-studio/src/metric-format.test.ts
 bun test packages/inm-studio/src/server.test.ts
+bun test packages/inm-studio/src/unknown-identity.test.tsx packages/inm-core/src/missing-identity.test.ts
 bun run inm benchmark examples/memory-fab --benchmark equipment-energy-research --json
 bun run inm inspect examples/memory-fab --section candidates --json
 bun run inm session examples/memory-fab --experiment equipment-energy-research --run --no-open --json
 ```
 
-Tests must prove catalog ordering, project isolation, stable deep-link HTML fallback, method/error codes, evaluator parity, proposed-context compilation, immutable receipt reuse, Design continuation prefix/source immutability and new-only simulation work, and absence of incidental Blueprint writes. Browser QA must use domain-derived accessible ids to inspect the verified commissioned Candidate and source identity, follow the locally available Design evidence, observe `COMMISSIONING COMPLETE` without stale continuation/promotion controls, navigate between experiments, and inspect console errors.
+Tests must prove catalog ordering, project isolation, stable deep-link HTML fallback, method/error codes, evaluator parity, proposed-context compilation, immutable receipt reuse, Design continuation prefix/source immutability and new-only simulation work, and absence of incidental Blueprint writes. Studio metric projection must format missing `averageWipEquivalentUnits` and similar optional numbers as `—` without throwing. Browser QA must use domain-derived accessible ids to inspect the verified commissioned Candidate and source identity, follow the locally available Design evidence, observe `COMMISSIONING COMPLETE` without stale continuation/promotion controls, navigate between experiments, and inspect console errors.

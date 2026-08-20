@@ -8,10 +8,40 @@ import type {
   InvestigationEvidenceAnchor,
   ProductionPlan,
 } from "@inm/core";
+import { InvestigationCreateForm } from "./investigation-create";
+import {
+  investigationCandidateCycleSurface,
+  investigationNextActionCtas,
+} from "./investigation-next-action";
+import { InvestigationVerifyingState } from "./investigation-verifying";
+import {
+  INVESTIGATION_APPEND_ID_EXAMPLE,
+} from "./investigation-id-field";
 import {
   followStudioOperation,
   startStudioOperation,
 } from "./studio-operation-client";
+import { listedProjectIdentity, UnknownInvestigationIdentity } from "./unknown-identity";
+import { InvestigationListItem } from "./investigation-list";
+import { investigationQuestionCountLabel } from "./workbench-list-chrome";
+import {
+  investigationCandidateReturnPrefill,
+  recordedReviewCandidateIds,
+  resolveInvestigationCandidateReturn,
+} from "./investigation-candidate-return";
+import { KEBAB_ID_PATTERN } from "./kebab-id";
+import {
+  InvestigationComparisonRetainBanner,
+  investigationComparisonRetainPrefill,
+  parseInvestigationComparisonQuery,
+  recordedComparisonPairs,
+  resolveInvestigationComparisonRetain,
+} from "./investigation-comparison-retain";
+import {
+  documentInvestigationAuthoringRoot,
+  isInvestigationAuthoringHash,
+  revealInvestigationAuthoring,
+} from "./investigation-authoring-hash";
 
 class InvestigationResponseError extends Error {
   constructor(public readonly code: string | null, detail: string) {
@@ -61,7 +91,7 @@ interface ProductionPlanRevisionDraft {
   productionPlan: ProductionPlan;
 }
 
-function CandidateCycleSession({
+export function CandidateCycleSession({
   projectId,
   inspection,
   onRefresh,
@@ -155,6 +185,7 @@ function CandidateCycleSession({
   };
 
   if (!cycle) return null;
+  const cycleSurface = investigationCandidateCycleSurface(inspection.handoff.phase, cycle.state);
   return <section className={`candidate-cycle-session ${cycle.state}`} id="candidate-session" data-testid="candidate-cycle-session">
     <header><span>BLUEPRINT CANDIDATE CYCLE</span><b>{cycle.state.replaceAll("-", " ").toUpperCase()}</b></header>
     <div className="candidate-cycle-source">
@@ -171,10 +202,10 @@ function CandidateCycleSession({
         {candidate.error && <p role="alert">{candidate.error.code} · {candidate.error.message}</p>}
       </article>)}
     </div>}
-    {inspection.handoff.phase === "author-candidate" && <form className="candidate-authoring-form" onSubmit={(event) => { void createCandidate(event); }}>
+    {cycleSurface === "author-form" && <form className="candidate-authoring-form" onSubmit={(event) => { void createCandidate(event); }}>
       <p>Author the smallest explicit Blueprint patch that tests this hypothesis. INM derives source and base hashes; it does not generate the intervention.</p>
       <div>
-        <label>CANDIDATE ID<input required pattern="[a-z0-9][a-z0-9-]*" value={candidateId} onChange={(event) => setCandidateId(event.target.value)} placeholder="bounded-industrial-change" /></label>
+        <label>CANDIDATE ID<input required className="kebab-id" pattern={KEBAB_ID_PATTERN} title="Use lowercase letters, digits, and internal hyphens" value={candidateId} onChange={(event) => setCandidateId(event.target.value)} placeholder="bounded-industrial-change" /></label>
         <label>NAME<input required value={candidateName} onChange={(event) => setCandidateName(event.target.value)} placeholder="Bounded industrial change" /></label>
         <label>LOCKED BENCHMARK<select required value={benchmark} onChange={(event) => setBenchmark(event.target.value)}>
           {benchmarks.map((item) => <option value={item.id} key={item.id}>{item.name}{item.locked ? " · LOCKED" : ""}</option>)}
@@ -190,19 +221,17 @@ function CandidateCycleSession({
       {error && <div className="investigation-error" role="alert">{error}</div>}
       <button disabled={working || !benchmark} type="submit">{working ? "VERIFYING…" : "CREATE EXACT CANDIDATE"}</button>
     </form>}
-    {inspection.handoff.phase === "simulate-candidate" && active && <div className="candidate-cycle-action">
+    {cycleSurface === "trial-action" && active && <div className="candidate-cycle-action">
       <p>The immutable review is current. Run this exact proposed Blueprint under its source operating selection without applying it.</p>
       {error && <div className="investigation-error" role="alert">{error}</div>}
       <button disabled={working} onClick={() => { void runTrial(); }}>{working ? "RUNNING TRIAL…" : "RUN CANDIDATE TRIAL"}</button>
     </div>}
-    {inspection.handoff.phase !== "author-candidate"
-      && inspection.handoff.phase !== "simulate-candidate"
-      && cycle.state !== "completed"
-      && <div className="candidate-cycle-action">
-        <p>{inspection.handoff.nextAction.reason}</p>
-        <a href={inspection.handoff.nextAction.studioRoute}>{inspection.handoff.nextAction.actionLabel} →</a>
-      </div>}
-    {cycle.state === "completed" && active?.disposition && <div className="candidate-cycle-complete">
+    {cycleSurface === "cross-reference" && <div className="candidate-cycle-reference" data-testid="candidate-cycle-cross-reference">
+      <small>CURRENT NEXT ACTION · DESIGN SESSION</small>
+      <strong>{inspection.handoff.nextAction.title}</strong>
+      <p>This cycle does not open a second move. The Design Session above is the one current next action.</p>
+    </div>}
+    {cycleSurface === "completed" && active?.disposition && <div className="candidate-cycle-complete">
       <strong>{active.disposition.disposition.toUpperCase()} · ENTRY {String(active.disposition.sequence).padStart(4, "0")}</strong>
       <p>This exact Candidate branch is retained as accumulated evidence. Reopening the Investigation will not recreate, re-review, or silently apply it.</p>
       <code>{active.disposition.entryHash}</code>
@@ -364,7 +393,7 @@ function ProductionPlanRevisionSession({
         <code>CONTROL {draft.controlRunId} · PLAN {draft.productionPlan.id} {draft.baseProductionPlanHash.slice(0, 12)}</code>
       </div>
       <div className="production-plan-meta">
-        <label>NEW PLAN ID<input required pattern="[a-z0-9][a-z0-9-]*" value={plan.id} onChange={(event) => setPlan({ ...plan, id: event.target.value })} /></label>
+        <label>NEW PLAN ID<input required className="kebab-id" pattern={KEBAB_ID_PATTERN} title="Use lowercase letters, digits, and internal hyphens" value={plan.id} onChange={(event) => setPlan({ ...plan, id: event.target.value })} /></label>
         <label>NAME<input required value={plan.name} onChange={(event) => setPlan({ ...plan, name: event.target.value })} /></label>
       </div>
       <div className="production-plan-schedules">
@@ -412,11 +441,9 @@ export function InvestigationWorkbench({
   onClose: () => void;
 }) {
   const returnCandidateId = new URLSearchParams(window.location.search).get("candidate")?.trim() || null;
-  const comparisonFromRunId = new URLSearchParams(window.location.search).get("from")?.trim() || null;
-  const comparisonToRunId = new URLSearchParams(window.location.search).get("to")?.trim() || null;
-  const returnedComparison = comparisonFromRunId && comparisonToRunId
-    ? { fromRunId: comparisonFromRunId, toRunId: comparisonToRunId }
-    : null;
+  const returnedComparison = parseInvestigationComparisonQuery(window.location.search);
+  const comparisonFromRunId = returnedComparison?.fromRunId ?? null;
+  const comparisonToRunId = returnedComparison?.toRunId ?? null;
   const requestedDisposition = new URLSearchParams(window.location.search).get("disposition");
   const suggestedDisposition = requestedDisposition === "keep"
     || requestedDisposition === "revise"
@@ -428,26 +455,51 @@ export function InvestigationWorkbench({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [entryKind, setEntryKind] = useState<IndustrialInvestigationEntry["kind"]>(
-    returnCandidateId ? "decision" : "observation",
-  );
-  const returnAlreadyRecorded = Boolean(returnCandidateId && inspection?.anchors.some(({ anchor }) =>
-    anchor.kind === "candidate-review" && anchor.candidateId === returnCandidateId));
-  const prefillCandidateId = returnAlreadyRecorded ? null : returnCandidateId;
-  const suggestedAnchorId = prefillCandidateId ? `${prefillCandidateId}-review` : "";
-  const comparisonAlreadyRecorded = Boolean(returnedComparison && inspection?.anchors.some(({ anchor }) =>
-    anchor.kind === "run-comparison"
-    && anchor.from.runId === returnedComparison.fromRunId
-    && anchor.to.runId === returnedComparison.toRunId));
-  const prefillComparison = comparisonAlreadyRecorded ? null : returnedComparison;
-  const suggestedComparisonAnchorId = prefillComparison
-    ? `${prefillComparison.fromRunId}-to-${prefillComparison.toRunId}`
-    : "";
+  const [entryKind, setEntryKind] = useState<IndustrialInvestigationEntry["kind"]>("observation");
+  const [knownCandidateIds, setKnownCandidateIds] = useState<string[] | null>(null);
+  const candidateReturn = resolveInvestigationCandidateReturn({
+    candidateId: returnCandidateId,
+    inspectionLoaded: Boolean(inspection),
+    recordedReviewCandidateIds: inspection ? recordedReviewCandidateIds(inspection.anchors) : [],
+    knownCandidateIds,
+  });
+  const returnAlreadyRecorded = candidateReturn.status === "already-recorded";
+  const prefillCandidateId = investigationCandidateReturnPrefill(candidateReturn).candidateId;
+  const suggestedAnchorId = investigationCandidateReturnPrefill(candidateReturn).anchorId;
+  const comparisonRetain = resolveInvestigationComparisonRetain({
+    fromRunId: comparisonFromRunId,
+    toRunId: comparisonToRunId,
+    selectedInvestigationId: selectedId,
+    inspectionLoaded: Boolean(inspection),
+    recordedPairs: inspection ? recordedComparisonPairs(inspection.anchors) : [],
+  });
+  const comparisonAlreadyRecorded = comparisonRetain.status === "already-recorded";
+  const prefillComparison = investigationComparisonRetainPrefill(comparisonRetain);
+  const suggestedComparisonAnchorId = prefillComparison?.anchorId ?? "";
+
+  useEffect(() => {
+    if (!returnCandidateId) {
+      setKnownCandidateIds(null);
+      return;
+    }
+    let active = true;
+    void fetch(`/api/projects/${encodeURIComponent(projectId)}/candidates`)
+      .then((response) => responseJson<{ candidates: Array<{ id: string }> }>(response))
+      .then((value) => {
+        if (active) setKnownCandidateIds(value.candidates.map((item) => item.id));
+      })
+      .catch(() => {
+        if (active) setKnownCandidateIds([]);
+      });
+    return () => { active = false; };
+  }, [projectId, refreshRevision, returnCandidateId]);
 
   useEffect(() => {
     if (prefillCandidateId) setEntryKind("decision");
-    else if (returnAlreadyRecorded || returnedComparison) setEntryKind("observation");
-  }, [prefillCandidateId, returnAlreadyRecorded, comparisonFromRunId, comparisonToRunId]);
+    else if (returnAlreadyRecorded || candidateReturn.status === "unknown" || returnedComparison) {
+      setEntryKind("observation");
+    }
+  }, [candidateReturn.status, prefillCandidateId, returnAlreadyRecorded, comparisonFromRunId, comparisonToRunId]);
 
   useEffect(() => {
     if (prefillCandidateId || returnedComparison || !inspection) return;
@@ -484,10 +536,41 @@ export function InvestigationWorkbench({
       setError(nextError instanceof Error ? nextError.message : String(nextError)));
   }, [loadList, refreshRevision]);
 
+  const selectedIdentity = listedProjectIdentity(selectedId, summaries);
+
   useEffect(() => {
-    if (selectedId) void loadSelected(selectedId);
-    else setInspection(null);
-  }, [loadSelected, refreshRevision, selectedId]);
+    if (!selectedId || selectedIdentity === "unknown") {
+      setInspection(null);
+      if (selectedIdentity === "unknown") {
+        setError(null);
+        setLoading(false);
+      }
+      return;
+    }
+    if (selectedIdentity !== "known") return;
+    void loadSelected(selectedId);
+  }, [loadSelected, refreshRevision, selectedId, selectedIdentity]);
+
+  useEffect(() => {
+    if (!inspection) return;
+    const reveal = () => revealInvestigationAuthoring(documentInvestigationAuthoringRoot());
+    const frame = requestAnimationFrame(reveal);
+    const onHashChange = () => reveal();
+    const onClick = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const link = target.closest("a");
+      if (!link || !isInvestigationAuthoringHash(link.getAttribute("href") ?? "")) return;
+      queueMicrotask(reveal);
+    };
+    window.addEventListener("hashchange", onHashChange);
+    document.addEventListener("click", onClick);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", onHashChange);
+      document.removeEventListener("click", onClick);
+    };
+  }, [inspection]);
 
   const create = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -625,51 +708,81 @@ export function InvestigationWorkbench({
     }
   };
 
+  const primaryNextAction = inspection
+    ? investigationNextActionCtas({
+      phase: inspection.handoff.phase,
+      cycleState: inspection.handoff.candidateCycle?.state ?? null,
+      nextAction: inspection.handoff.nextAction,
+    })[0]
+    : null;
+
   return <div className="modal-backdrop investigation-backdrop" role="presentation"><section className="investigation-workbench" role="dialog" aria-modal="true" aria-label="Industrial investigation workbench" data-testid="investigation-workbench">
     <header className="investigation-header">
       <button className="investigation-close" onClick={onClose} aria-label="Close investigations">←</button>
       <div><span className="eyebrow">PROJECT-LOCAL REASONING</span><h1>Industrial Investigations</h1><code>{projectId}</code></div>
       <div className="investigation-authority"><i /><span>HUMAN / AGENT</span><b>APPEND-ONLY</b></div>
-      <button className="investigation-new" onClick={() => setCreateOpen((value) => !value)}>
+      <button className="investigation-new" onClick={() => {
+        setCreateOpen((value) => !value);
+        setError(null);
+      }}>
         {createOpen ? "CANCEL" : "+ NEW INVESTIGATION"}
       </button>
     </header>
 
-    <aside className="investigation-list">
-      <div className="investigation-list-title"><span>OPEN QUESTIONS</span><b>{summaries?.length ?? "—"}</b></div>
-      {summaries?.map((item) => <button
+    <aside className="investigation-list" aria-label={`Open questions · ${investigationQuestionCountLabel(summaries?.length)}`}>
+      <div className="investigation-list-title"><span>OPEN QUESTIONS</span><b>{investigationQuestionCountLabel(summaries?.length)}</b></div>
+      {summaries?.map((item) => <InvestigationListItem
         key={item.id}
-        className={selectedId === item.id ? "active" : ""}
-        onClick={() => onSelect(item.id)}
-        data-testid={`investigation-${item.id}`}
-      >
-        <span>{item.entryCount.toString().padStart(2, "0")}</span>
-        <strong>{item.name}</strong>
-        <small>{item.question}</small>
-        <code>{item.lastEntry ? `${item.lastEntry.kind} · ${item.lastEntry.author}` : "NO ENTRIES YET"}</code>
-      </button>)}
+        item={item}
+        selected={selectedId === item.id}
+        onSelect={onSelect}
+      />)}
       {summaries?.length === 0 && <div className="investigation-empty"><b>NO INVESTIGATION</b><p>Create a durable question from the current operating evidence.</p></div>}
       {!summaries && !error && <div className="investigation-empty"><b>READING PROJECT</b></div>}
     </aside>
 
     <div className="investigation-main">
-      {createOpen && <form className="investigation-create" onSubmit={(event) => { void create(event); }}>
-        <div><span className="eyebrow">FREEZE CURRENT EVIDENCE</span><h2>Open an industrial question</h2><p>The current compatible operating Run, leading diagnostic, and verified commissioned Design lineage become immutable anchors.</p></div>
-        <label>ID<input name="id" required pattern="[a-z0-9][a-z0-9-]*" placeholder="inspection-starvation-next-step" /></label>
-        <label>NAME<input name="name" required placeholder="Inspection starvation next step" /></label>
-        <label className="wide">QUESTION<textarea name="question" required placeholder="Which physically distinct intervention should we test next?" /></label>
-        <button disabled={loading} type="submit">{loading ? "FREEZING…" : "CREATE FROM CURRENT EVIDENCE"}</button>
-      </form>}
+      {createOpen && comparisonRetain.status === "awaiting-question" && (
+        <InvestigationComparisonRetainBanner retain={comparisonRetain} />
+      )}
+      {createOpen && <InvestigationCreateForm
+        error={error}
+        loading={loading}
+        existingIds={(summaries ?? []).map((item) => item.id)}
+        onSubmit={(event) => { void create(event); }}
+      />}
 
       {!createOpen && !selectedId && <div className="investigation-welcome">
+        {comparisonRetain.status === "awaiting-question" && (
+          <InvestigationComparisonRetainBanner retain={comparisonRetain} />
+        )}
         <span className="investigation-mark">∴</span>
-        <span className="eyebrow">EVIDENCE → REASONING → DECISION</span>
-        <h2>Resume a question without reconstructing its history.</h2>
-        <p>Select an Investigation or freeze the current project evidence into a new one. Observations, hypotheses, and decisions remain explicit and attributable.</p>
+        <span className="eyebrow">{
+          comparisonRetain.status === "awaiting-question"
+            ? "ATTACH RETURNED EVIDENCE"
+            : "EVIDENCE → REASONING → DECISION"
+        }</span>
+        <h2>{
+          comparisonRetain.status === "awaiting-question"
+            ? "Choose which question records this comparison."
+            : "Resume a question without reconstructing its history."
+        }</h2>
+        <p>{
+          comparisonRetain.status === "awaiting-question"
+            ? "Select an Investigation or freeze a new one from current project evidence. The FROM/TO pair stays in the URL until you append an authored observation."
+            : "Select an Investigation or freeze the current project evidence into a new one. Observations, hypotheses, and decisions remain explicit and attributable."
+        }</p>
       </div>}
 
-      {!createOpen && selectedId && loading && !inspection && <div className="investigation-welcome"><span className="eyebrow">VERIFYING EVIDENCE CHAIN</span><h2>{selectedId}</h2></div>}
-      {!createOpen && error && <div className="investigation-error"><b>INVESTIGATION UNAVAILABLE</b><p>{error}</p></div>}
+      {!createOpen && selectedId && selectedIdentity !== "unknown" && (loading || selectedIdentity === "loading") && !inspection && <>
+        <InvestigationComparisonRetainBanner retain={comparisonRetain} />
+        <InvestigationVerifyingState
+          selectedId={selectedId}
+          summary={summaries?.find((item) => item.id === selectedId) ?? null}
+        />
+      </>}
+      {!createOpen && selectedIdentity === "unknown" && selectedId && <UnknownInvestigationIdentity id={selectedId} />}
+      {!createOpen && error && selectedIdentity !== "unknown" && <div className="investigation-error"><b>INVESTIGATION UNAVAILABLE</b><p>{error}</p></div>}
 
       {!createOpen && inspection && <div className="investigation-detail">
         <section className="investigation-brief">
@@ -685,7 +798,7 @@ export function InvestigationWorkbench({
           </dl>
         </section>
 
-        <section className="investigation-next-action">
+        <section className="investigation-next-action" data-testid="investigation-next-action">
           <div>
             <span className="eyebrow">DESIGN SESSION · {inspection.handoff.phase.replaceAll("-", " ").toUpperCase()}</span>
             <h3>{inspection.handoff.nextAction.title}</h3>
@@ -698,7 +811,7 @@ export function InvestigationWorkbench({
             </small>}
           </div>
           <div>
-            <a href={inspection.handoff.nextAction.studioRoute}>{inspection.handoff.nextAction.actionLabel} →</a>
+            <a href={primaryNextAction!.href}>{primaryNextAction!.label}</a>
             <code>{inspection.handoff.nextAction.argv.join(" ")}</code>
             {inspection.handoff.authorship && <small>
               REQUIRED · {inspection.handoff.authorship.requiredFields.join(" · ")}
@@ -742,28 +855,43 @@ export function InvestigationWorkbench({
           </li>)}</ol> : <div className="investigation-empty-log">No reasoning entry yet. Begin with a visible or measured observation.</div>}
         </section>
 
-        {returnCandidateId && <section className="investigation-return-context" data-testid="investigation-return-context">
-          <div><span className="eyebrow">{returnAlreadyRecorded ? "REVIEW ALREADY RECORDED" : "REVIEW RETURNED · EXPLICIT DECISION REQUIRED"}</span><strong>{returnCandidateId}</strong></div>
-          <p>{returnAlreadyRecorded
+        {candidateReturn.status !== "none" && <section
+          className={`investigation-return-context${candidateReturn.status === "unknown" ? " unknown" : ""}`}
+          data-testid="investigation-return-context"
+          data-return-status={candidateReturn.status}
+        >
+          <div><span className="eyebrow">{
+            candidateReturn.status === "already-recorded"
+              ? "REVIEW ALREADY RECORDED"
+              : candidateReturn.status === "unknown"
+                ? "UNKNOWN CANDIDATE"
+                : "REVIEW RETURNED · EXPLICIT DECISION REQUIRED"
+          }</span><strong>{candidateReturn.candidateId}</strong></div>
+          <p>{candidateReturn.status === "already-recorded"
             ? "This exact Candidate already has retained review evidence in the Investigation hash chain. The ordinary reasoning form remains available without duplicate evidence prefill."
-            : "The Candidate review is immutable evidence. Candidate id, evidence anchor, and suggested disposition are prepared below; authorship and the decision statement remain yours."}</p>
+            : candidateReturn.status === "unknown"
+              ? "No project-local Candidate uses this id. The Investigation stays ordinary; no review is implied and no decision is prepared."
+              : "The Candidate review is immutable evidence. Candidate id, evidence anchor, and suggested disposition are prepared below; authorship and the decision statement remain yours."}</p>
         </section>}
-        {returnedComparison && <section className="investigation-return-context" data-testid="investigation-comparison-context">
-          <div><span className="eyebrow">{comparisonAlreadyRecorded ? "COMPARISON ALREADY RETAINED" : "EXACT RUN COMPARISON RETURNED"}</span><strong>{returnedComparison.fromRunId} → {returnedComparison.toRunId}</strong></div>
-          <p>{comparisonAlreadyRecorded
-            ? "This exact Run pair already exists in the append-only Investigation chain. The ordinary reasoning form remains available without duplicate evidence prefill."
-            : "The comparison remains read-only until you append an authored observation. Core will derive and verify both Run identities, the deterministic comparison hash, and the TO operating context."}</p>
-        </section>}
+        <InvestigationComparisonRetainBanner retain={comparisonRetain} />
 
         <form
           className="investigation-entry-form"
           id="investigation-authoring"
-          key={`${returnCandidateId ?? "ordinary-entry"}:${returnedComparison?.fromRunId ?? "no-from"}:${returnedComparison?.toRunId ?? "no-to"}:${returnAlreadyRecorded || comparisonAlreadyRecorded ? "recorded" : "new"}`}
+          key={`${candidateReturn.status}:${returnCandidateId ?? "ordinary-entry"}:${returnedComparison?.fromRunId ?? "no-from"}:${returnedComparison?.toRunId ?? "no-to"}:${returnAlreadyRecorded || comparisonAlreadyRecorded ? "recorded" : "new"}`}
           onSubmit={(event) => { void append(event); }}
         >
           <header><span>APPEND REASONING</span><b>EXPLICIT AUTHORSHIP</b></header>
           <div className="investigation-entry-grid">
-            <label>ID<input name="id" required pattern="[a-z0-9][a-z0-9-]*" placeholder="inspection-input-is-empty" /></label>
+            <label className="wide investigation-id-field">ID<input
+              name="id"
+              required
+              className="kebab-id"
+              pattern={KEBAB_ID_PATTERN}
+              placeholder={INVESTIGATION_APPEND_ID_EXAMPLE}
+              title={INVESTIGATION_APPEND_ID_EXAMPLE}
+              data-testid="investigation-append-id"
+            /></label>
             <label>AUTHOR<select name="author" defaultValue="human"><option value="human">HUMAN</option><option value="agent">AGENT</option></select></label>
             <label>KIND<select value={entryKind} onChange={(event) => setEntryKind(event.target.value as IndustrialInvestigationEntry["kind"])}><option value="observation">OBSERVATION</option><option value="hypothesis">HYPOTHESIS</option><option value="decision">DECISION</option></select></label>
             <label className="wide">STATEMENT<textarea name="statement" required placeholder="State one observable fact, testable causal claim, or explicit decision." /></label>
@@ -773,8 +901,8 @@ export function InvestigationWorkbench({
             {entryKind === "decision" && <label>DIAGNOSTIC TARGET<select name="targetDiagnosticAnchor" defaultValue=""><option value="">NONE · DECISION DOES NOT ALTER QUEUE</option>{inspection.anchors
               .filter(({ anchor }) => anchor.kind === "diagnostic" || anchor.kind === "factory-observation" || anchor.kind === "run-comparison")
               .map(({ anchor }) => <option key={anchor.id} value={anchor.id}>{anchor.id} · {anchor.kind.toUpperCase()}</option>)}</select></label>}
-            {entryKind === "observation" && <label>CAPTURE CURRENT FACTORY AS<input name="introducedObservationId" pattern="[a-z0-9][a-z0-9-]*" placeholder="post-change-factory" /></label>}
-            {entryKind === "observation" && <label>CAPTURE RUN COMPARISON AS<input name="introducedComparisonId" defaultValue={suggestedComparisonAnchorId} pattern="[a-z0-9][a-z0-9-]*" placeholder="compact-cell-comparison" /></label>}
+            {entryKind === "observation" && <label>CAPTURE CURRENT FACTORY AS<input name="introducedObservationId" className="kebab-id" pattern={KEBAB_ID_PATTERN} title="Use lowercase letters, digits, and internal hyphens" placeholder="post-change-factory" /></label>}
+            {entryKind === "observation" && <label>CAPTURE RUN COMPARISON AS<input name="introducedComparisonId" defaultValue={suggestedComparisonAnchorId} className="kebab-id" pattern={KEBAB_ID_PATTERN} title="Use lowercase letters, digits, and internal hyphens" placeholder="compact-cell-comparison" /></label>}
             {entryKind === "observation" && <label>FROM RUN<input name="introducedComparisonFrom" defaultValue={prefillComparison?.fromRunId ?? ""} placeholder="100-simulate" /></label>}
             {entryKind === "observation" && <label>TO RUN<input name="introducedComparisonTo" defaultValue={prefillComparison?.toRunId ?? ""} placeholder="101-simulate" /></label>}
             <label>INTRODUCE REVIEW AS<input name="introducedAnchorId" defaultValue={suggestedAnchorId} placeholder="metrology-standby-review" /></label>

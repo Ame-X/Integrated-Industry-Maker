@@ -620,7 +620,12 @@ function errorDetails(error: unknown): { status: number; body: { code: string; e
         : 400;
     return { status, body: { code: error.code, error: message, hashes: error.details } };
   }
-  if (error instanceof CandidateChangeSetError) return { status: error.code === "candidate.stale-base" ? 409 : 400, body: { code: error.code, error: message } };
+  if (error instanceof CandidateChangeSetError) {
+    const status = error.code === "candidate.stale-base" ? 409
+      : error.code === "candidate.missing" ? 404
+        : 400;
+    return { status, body: { code: error.code, error: message } };
+  }
   if (error instanceof DesignRunError) return { status: error.code.endsWith("stale") ? 409 : 400, body: { code: error.code, error: message, hashes: error.hashes } };
   if (error instanceof IndustrialInvestigationError) {
     const status = error.code.endsWith("exists") ? 409
@@ -1137,6 +1142,13 @@ const server = Bun.serve({
           };
         });
         return Response.json(started, { status: started.reused ? 200 : 202 });
+      }
+
+      const projectCandidatesMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/candidates$/);
+      if (projectCandidatesMatch) {
+        if (request.method !== "GET") return Response.json({ code: "studio.method-not-allowed", error: "Method not allowed" }, { status: 405 });
+        const projectDir = await projectDirectory(decoded(projectCandidatesMatch[1]!));
+        return Response.json({ candidates: await listCandidateChangeSets(projectDir) });
       }
 
       const experimentCandidatesMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/experiments\/([^/]+)\/candidates$/);
