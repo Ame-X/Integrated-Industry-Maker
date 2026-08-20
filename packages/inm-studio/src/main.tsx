@@ -13,6 +13,11 @@ import { ExperimentWorkbench } from "./experiment-workbench";
 import { DesignWorkbench } from "./design-workbench";
 import { InvestigationWorkbench } from "./investigation-workbench";
 import { parseStudioWatchMessage } from "./watch-protocol";
+import { filterCatalogItems, selectCatalogAsset } from "./catalog-selection";
+import { CompareDeltaValue, signedCompareDelta } from "./run-comparison-delta";
+import { catalogFamilyCopy, catalogInventoryCount } from "./catalog-inventory";
+import { OverviewSelectionTokens } from "./overview-selection";
+import { formatOverviewWipHeadline } from "./overview-wip-headline";
 
 type Status = "idle" | "sleeping" | "waiting-input" | "processing" | "blocked-output" | "unpowered" | "failed";
 type StudioSupervisorStatus = {
@@ -68,6 +73,7 @@ interface ProjectSummary {
   resourceAssets: number;
   deviceAssets: number;
   processes: number;
+  routes: number;
   deviceInstances: number;
   connections: number;
   logisticsNetworks: number;
@@ -1754,9 +1760,8 @@ function AssetBrowser({ data, initialKind = "devices", initialId, onNavigate, on
   const [search, setSearch] = useState("");
   const baseItems: Array<DeviceCatalogAsset | ResourceCatalogAsset | ProcessCatalogAsset | RouteCatalogAsset> = kind === "devices" ? data.assets.devices : kind === "resources" ? data.assets.resources : kind === "processes" ? data.assets.processes : data.assets.routes;
   const [selectedId, setSelectedId] = useState(initialId ?? baseItems[0]?.id ?? "");
-  const query = search.trim().toLowerCase();
-  const items = query ? baseItems.filter((asset) => `${asset.id} ${asset.name} ${asset.description} ${asset.tags.join(" ")}`.toLowerCase().includes(query)) : baseItems;
-  const selected = items.find((asset) => asset.id === selectedId) ?? items[0] ?? baseItems[0];
+  const items = filterCatalogItems(baseItems, search);
+  const selected = selectCatalogAsset(items, selectedId);
 
   useEffect(() => { setKind(initialKind); }, [initialKind]);
   useEffect(() => { if (initialId) setSelectedId(initialId); }, [initialId]);
@@ -1775,7 +1780,7 @@ function AssetBrowser({ data, initialKind = "devices", initialId, onNavigate, on
   return <div className="modal-backdrop" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}>
     <section className="asset-browser" role="dialog" aria-modal="true" aria-label="Project assets">
       <header className="asset-browser-header">
-        <div><span className="eyebrow">PROJECT CATALOG</span><h2>{data.name}</h2><p>Self-contained · {data.assets.devices.length} devices · {data.assets.resources.length} resources · {data.assets.processes.length} processes · {data.assets.routes.length} routes</p></div>
+        <div><span className="eyebrow">PROJECT CATALOG</span><h2>{data.name}</h2><p>{catalogFamilyCopy({ devices: data.assets.devices.length, resources: data.assets.resources.length, processes: data.assets.processes.length, routes: data.assets.routes.length })}</p></div>
         <button className="icon-button" onClick={onClose} aria-label="Close asset browser">×</button>
       </header>
       <div className="asset-browser-body">
@@ -1796,6 +1801,7 @@ function AssetBrowser({ data, initialKind = "devices", initialId, onNavigate, on
           {!items.length && <div className="asset-list-empty">NO MATCHING PROJECT ASSETS</div>}
         </div>
         <article className="asset-detail">
+          {!selected && <div className="asset-detail-empty">NO MATCHING PROJECT ASSETS</div>}
           {selected && <>
             <div className="asset-hero"><AssetGlyph projectId={data.projectId} asset={selected} /><div><span className="asset-type">{selected.type}</span><h3>{selected.name}</h3><code>{selected.id}</code></div></div>
             <p className="asset-description">{selected.description}</p>
@@ -2042,7 +2048,7 @@ function ProjectLauncher({ index }: { index: ProjectIndex }) {
         <div className="project-card-top"><span className="project-monogram">{project.name.slice(0, 2).toUpperCase()}</span>{project.isDefault && <em>DEFAULT</em>}</div>
         <div className="project-diagram" aria-hidden="true"><i /><i /><i /><span /><span /></div>
         <h3>{project.name}</h3><code>/{project.id}</code>
-        <div className="project-stats"><span><b>{project.deviceInstances}</b> devices</span><span><b>{project.resourceNodes}</b> deposits</span><span><b>{project.connections}</b> local links</span><span><b>{project.logisticsNetworks}</b> station nets</span><span><b>{project.deviceAssets + project.resourceAssets + project.processes}</b> catalog</span><span><b>{project.runs}</b> runs</span></div>
+        <div className="project-stats"><span><b>{project.deviceInstances}</b> devices</span><span><b>{project.resourceNodes}</b> deposits</span><span><b>{project.connections}</b> local links</span><span><b>{project.logisticsNetworks}</b> station nets</span><span><b>{catalogInventoryCount(project)}</b> catalog</span><span><b>{project.runs}</b> runs</span></div>
         <div className="project-card-footer"><span>{project.regions} INDUSTRIAL {project.regions === 1 ? "ZONE" : "ZONES"}</span><strong>OPEN PROJECT →</strong></div>
       </a>)}</div> : <div className="empty-projects"><span>NO PROJECTS</span><p>Create one with <code>inm project create</code>, then refresh this page.</p></div>}
     </section>
@@ -2073,7 +2079,7 @@ function ProjectHeader({ indexName, data, overview, view, loading, selectedRun, 
     { view: "investigations", label: "INVESTIGATE" },
     { view: "experiments", label: "EXPERIMENTS", count: overview.counts.experiments },
     { view: "analysis", label: "ANALYSIS", count: overview.diagnostics.length },
-    { view: "catalog", label: "CATALOG", count: overview.counts.resourceAssets + overview.counts.deviceAssets + overview.counts.processes + overview.counts.routes },
+    { view: "catalog", label: "CATALOG", count: catalogInventoryCount(overview.counts) },
   ];
   const destination = (target: StudioView) => target === "overview" ? projectPath(data.projectId)
     : target === "catalog" ? catalogPath(data.projectId)
@@ -2262,7 +2268,7 @@ function ProjectOverview({ snapshot, onNavigate, onDiagnostic, onDiagnosticFocus
       <button data-testid="recommendation-action" onClick={() => followRecommendation(recommendation.target)}>{recommendation.actionLabel}<b>→</b></button>
     </section>
     <details className="selection-disclosure">
-      <summary data-testid="effective-selection"><span><small>EFFECTIVE SELECTION</small><strong>{snapshot.selection.blueprint.id}</strong></span><code>{snapshot.selection.world.id} / {snapshot.selection.productionPlan.id} / {snapshot.selection.scenario.id} / {snapshot.selection.objective.id}</code><b>CONTEXT + HASHES</b></summary>
+      <summary data-testid="effective-selection"><span><small>EFFECTIVE SELECTION</small><strong>{snapshot.selection.blueprint.id}</strong></span><OverviewSelectionTokens selection={snapshot.selection} /><b>CONTEXT + HASHES</b></summary>
       <div className="selection-strip" aria-label="Effective project selection">
         {(["world", "blueprint", "productionPlan", "scenario", "objective"] as const).map((key) => <div key={key}><small>{key === "productionPlan" ? "PRODUCTION PLAN" : key.toUpperCase()}</small><strong>{snapshot.selection[key].name}</strong><code>{snapshot.selection[key].id}</code></div>)}
         <div><small>INPUT IDENTITY</small><strong>{snapshot.hashes.engineVersion}</strong><code>BP {snapshot.hashes.blueprintHash.slice(0, 12)} · PLAN {snapshot.hashes.productionPlanHash.slice(0, 12)}</code></div>
@@ -2427,7 +2433,7 @@ function ProjectOverview({ snapshot, onNavigate, onDiagnostic, onDiagnosticFocus
               onObjectiveTradeoff(snapshot.objectiveEvidence!.runId, location.subject);
             }}
           ><span><strong>{location.physicalLocation}</strong><code>{location.resource} · {location.kind} · {location.averageInventory.toFixed(2)} raw avg · ×{location.equivalentUnitsPerItem}</code></span><b>{location.averageWipEquivalentUnits.toFixed(2)}<small> EQUIV · {(location.shareOfAverageWip * 100).toFixed(1)}%</small></b></a>)}</div>
-          <footer><span>{snapshot.inventoryAccounting.averageWipEquivalentUnits.toFixed(2)} average {snapshot.inventoryAccounting.wipEquivalentUnit}</span><span>{snapshot.inventoryAccounting.averageRawWipInventory.toFixed(2)} raw WIP items</span><span>{snapshot.inventoryAccounting.averageTotalInventory.toFixed(2)} total raw items</span></footer>
+          <footer data-testid="overview-wip-headline">{formatOverviewWipHeadline(snapshot.inventoryAccounting)}</footer>
           <p className="objective-interpretation">Objective accounting evidence, not proof that the inventory is avoidable.</p>
         </> : <div className="overview-empty"><span>Create a compatible immutable run to measure the Objective's WIP scope.</span></div>}
         <code>{snapshot.objective.wipAccounting.unit} · {snapshot.objective.wipAccounting.resources.map((entry) => `${entry.resource}×${entry.equivalentUnitsPerItem}`).join(" · ") || "no scored Resources"}</code>
@@ -2466,10 +2472,6 @@ function ProjectOverview({ snapshot, onNavigate, onDiagnostic, onDiagnosticFocus
       </details>
     </div>
   </section>;
-}
-
-function signedRunDelta(value: number, digits = 3): string {
-  return `${value >= 0 ? "+" : ""}${value.toFixed(digits)}`;
 }
 
 function RunsOverview({
@@ -2529,19 +2531,19 @@ function RunsOverview({
       {comparison && fromMetrics && toMetrics && <div className="run-comparison-result" data-testid="run-comparison-result">
         <header>
           <div><span>EXACT EVIDENCE DELTA · {comparison.context.engineVersion}</span><h3>{comparison.from.run.id} <i>→</i> {comparison.to.run.id}</h3><code>{comparison.intervention.kind.toUpperCase()} · {comparison.intervention.from.id} {comparison.intervention.from.hash.slice(0, 12)} → {comparison.intervention.to.id} {comparison.intervention.to.hash.slice(0, 12)}</code></div>
-          <b className={`${comparison.verdict.toLowerCase()}${productionIntentReduced ? " production-tradeoff" : ""}`}>{comparison.verdict === "IMPROVED" ? "SCORE IMPROVED" : comparison.verdict}<small>{signedRunDelta(comparison.delta.score, 6)} SCORE</small></b>
+          <b className={`${comparison.verdict.toLowerCase()}${productionIntentReduced ? " production-tradeoff" : ""}`}>{comparison.verdict === "IMPROVED" ? "SCORE IMPROVED" : comparison.verdict}<small>{signedCompareDelta(comparison.delta.score, 6)} SCORE</small></b>
         </header>
         {productionIntentReduced && <div className="run-production-tradeoff" role="status"><b>PRODUCTION INTENT REDUCED</b><span>The selected plan schedules {Math.abs(comparison.delta.scheduledLots)} fewer lot{Math.abs(comparison.delta.scheduledLots) === 1 ? "" : "s"} and completes {Math.abs(comparison.delta.completedLots)} fewer. Score classification is not approval; inspect delivered output and record an explicit industrial decision.</span></div>}
         <div className="run-delta-grid">
-          <article><small>OBJECTIVE SCORE</small><strong>{fromMetrics.score.toFixed(6)} <i>→</i> {toMetrics.score.toFixed(6)}</strong><b>{signedRunDelta(comparison.delta.score, 6)}</b></article>
+          <article><small>OBJECTIVE SCORE</small><strong>{fromMetrics.score.toFixed(6)} <i>→</i> {toMetrics.score.toFixed(6)}</strong><CompareDeltaValue value={comparison.delta.score} polarity="higher-is-better" digits={6} /></article>
           {comparison.intervention.kind === "production-plan" ? <>
-            <article><small>SCHEDULED / RELEASED</small><strong>{fromMetrics.scheduledLots}/{fromMetrics.releasedLots} <i>→</i> {toMetrics.scheduledLots}/{toMetrics.releasedLots}</strong><b>{signedRunDelta(comparison.delta.scheduledLots, 0)} LOTS</b></article>
-            <article><small>DELIVERED ITEMS</small><strong>{fromMetrics.deliveredItems} <i>→</i> {toMetrics.deliveredItems}</strong><b>{signedRunDelta(comparison.delta.deliveredItems, 0)}</b></article>
-            <article><small>WIP EQUIVALENTS</small><strong>{fromMetrics.averageWipEquivalentUnits.toFixed(3)} <i>→</i> {toMetrics.averageWipEquivalentUnits.toFixed(3)}</strong><b>{signedRunDelta(comparison.delta.averageWipEquivalentUnits)}</b></article>
+            <article><small>SCHEDULED / RELEASED</small><strong>{fromMetrics.scheduledLots}/{fromMetrics.releasedLots} <i>→</i> {toMetrics.scheduledLots}/{toMetrics.releasedLots}</strong><CompareDeltaValue value={comparison.delta.scheduledLots} polarity="higher-is-better" digits={0} suffix="LOTS" /></article>
+            <article><small>DELIVERED ITEMS</small><strong>{fromMetrics.deliveredItems} <i>→</i> {toMetrics.deliveredItems}</strong><CompareDeltaValue value={comparison.delta.deliveredItems} polarity="higher-is-better" digits={0} /></article>
+            <article><small>WIP EQUIVALENTS</small><strong>{fromMetrics.averageWipEquivalentUnits.toFixed(3)} <i>→</i> {toMetrics.averageWipEquivalentUnits.toFixed(3)}</strong><CompareDeltaValue value={comparison.delta.averageWipEquivalentUnits} polarity="lower-is-better" /></article>
           </> : <>
-            <article><small>BUILD COST</small><strong>{fromMetrics.totalBuildCost.toFixed(0)} <i>→</i> {toMetrics.totalBuildCost.toFixed(0)}</strong><b>{signedRunDelta(comparison.delta.totalBuildCost, 0)}</b></article>
-            <article><small>OCCUPIED AREA</small><strong>{fromMetrics.occupiedArea.toFixed(0)} <i>→</i> {toMetrics.occupiedArea.toFixed(0)}</strong><b>{signedRunDelta(comparison.delta.occupiedArea, 0)} CELLS</b></article>
-            <article><small>MEAN MOVEMENT</small><strong>{(fromMetrics.meanTransportTimeTicks / 1000).toFixed(3)} <i>→</i> {(toMetrics.meanTransportTimeTicks / 1000).toFixed(3)} s</strong><b>{signedRunDelta(comparison.delta.meanTransportTimeTicks / 1000)} s</b></article>
+            <article><small>BUILD COST</small><strong>{fromMetrics.totalBuildCost.toFixed(0)} <i>→</i> {toMetrics.totalBuildCost.toFixed(0)}</strong><CompareDeltaValue value={comparison.delta.totalBuildCost} polarity="lower-is-better" digits={0} /></article>
+            <article><small>OCCUPIED AREA</small><strong>{fromMetrics.occupiedArea.toFixed(0)} <i>→</i> {toMetrics.occupiedArea.toFixed(0)}</strong><CompareDeltaValue value={comparison.delta.occupiedArea} polarity="lower-is-better" digits={0} suffix="CELLS" /></article>
+            <article><small>MEAN MOVEMENT</small><strong>{(fromMetrics.meanTransportTimeTicks / 1000).toFixed(3)} <i>→</i> {(toMetrics.meanTransportTimeTicks / 1000).toFixed(3)} s</strong><CompareDeltaValue value={comparison.delta.meanTransportTimeTicks / 1000} polarity="lower-is-better" suffix="s" /></article>
           </>}
         </div>
         <section className="run-guardrails">
@@ -2558,7 +2560,7 @@ function RunsOverview({
           </section>
           <section>
             <header><span>CHANGED LOSS EVIDENCE</span><b>{changedLosses.length} OBSERVED SHIFTS</b></header>
-            <div className="run-loss-list">{changedLosses.length ? changedLosses.map((bucket) => <article key={bucket.id}><b>{bucket.label}</b><strong>{bucket.from?.score.toFixed(6) ?? "—"} <i>→</i> {bucket.to?.score.toFixed(6) ?? "—"} <em>{signedRunDelta(bucket.scoreDelta, 6)}</em></strong><span>LEADER {bucket.from?.leadingContributor?.label ?? "—"} → {bucket.to?.leadingContributor?.label ?? "—"}</span></article>) : <p>No ranked loss score or leading contributor changed.</p>}</div>
+            <div className="run-loss-list">{changedLosses.length ? changedLosses.map((bucket) => <article key={bucket.id}><b>{bucket.label}</b><strong>{bucket.from?.score.toFixed(6) ?? "—"} <i>→</i> {bucket.to?.score.toFixed(6) ?? "—"} <CompareDeltaValue value={bucket.scoreDelta} polarity="lower-is-better" digits={6} as="em" /></strong><span>LEADER {bucket.from?.leadingContributor?.label ?? "—"} → {bucket.to?.leadingContributor?.label ?? "—"}</span></article>) : <p>No ranked loss score or leading contributor changed.</p>}</div>
           </section>
         </div>
         <footer><span>This comparison is observed evidence. It does not choose the next factory intervention.</span><nav><a href={comparison.navigation.fromFactoryRoute}>OPEN CONTROL FACTORY</a><a href={comparison.navigation.toFactoryRoute}>OPEN INTERVENTION FACTORY</a><a href={`/${encodeURIComponent(snapshot.project.id)}/investigations${sourceInvestigation ? `/${encodeURIComponent(sourceInvestigation)}` : ""}?from=${encodeURIComponent(comparison.from.run.id)}&to=${encodeURIComponent(comparison.to.run.id)}`}>RETAIN IN INVESTIGATION</a></nav></footer>

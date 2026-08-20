@@ -47,7 +47,7 @@ Closing or changing selection detaches the page observer; pressing `CANCEL` expl
 
 The project remains the root context. `/<project>/experiments/<benchmark>` is a stable, reloadable, shareable view. Closing the workbench returns to `/<project>`; browser history restores both states.
 
-The workbench uses a native dialog role, named buttons, ordinary buttons for experiment selection, stable test ids for programmatic execution, structured case rows, and textual verdict/diff output. Every locked and current-factory case owns a stable fragment anchor. Above the current-factory cases, one physical-capital ledger shows total build cost, recovered-versus-spent equipment/endpoint/line cost, area and transport-cell changes, plus the exact Objective boundary and remaining headroom. Objective constraints render beneath the corresponding case, open automatically when either side fails, and show current/baseline value, proposed/candidate value, direction, threshold, deficit, and pass transition. Candidate evaluation is not an immutable Factory Run, so these anchors reopen exact retained comparison evidence without inventing a replay identity. The 3D canvas is not required to operate or understand a Benchmark.
+The workbench uses a native dialog role, named buttons, ordinary buttons for experiment selection, stable test ids for programmatic execution, structured case rows, and textual verdict/diff output. REVIEW TARGET names the exact project-local proposal count and wraps or stacks every Candidate chip so a 1440-wide desktop and a 280-wide phone can reach each proposal from the workbench chrome. The strip must not hide remaining chips in an unmarked horizontal carousel. Every locked and current-factory case owns a stable fragment anchor. Above the current-factory cases, one physical-capital ledger shows total build cost, recovered-versus-spent equipment/endpoint/line cost, area and transport-cell changes, plus the exact Objective boundary and remaining headroom. Objective constraints render beneath the corresponding case, open automatically when either side fails, and show current/baseline value, proposed/candidate value, direction, threshold, deficit, and pass transition. Candidate evaluation is not an immutable Factory Run, so these anchors reopen exact retained comparison evidence without inventing a replay identity. The 3D canvas is not required to operate or understand a Benchmark.
 
 ## V1 — shared evaluation
 
@@ -178,6 +178,7 @@ Immutable Design Run V3 requires the field in the seed and every successful Cand
 ## Verification
 
 ```bash
+bun test packages/inm-studio/src/experiment-proposal-layout.test.ts
 bun test packages/inm-studio/src/server.test.ts
 bun run inm benchmark examples/memory-fab --benchmark equipment-energy-research --json
 bun run inm inspect examples/memory-fab --section candidates --json
