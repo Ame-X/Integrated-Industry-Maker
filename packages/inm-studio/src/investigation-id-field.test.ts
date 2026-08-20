@@ -13,6 +13,7 @@ import {
 } from "./investigation-id-field";
 
 const workbench = readFileSync(resolve(import.meta.dir, "investigation-workbench.tsx"), "utf8");
+const createForm = readFileSync(resolve(import.meta.dir, "investigation-create.tsx"), "utf8");
 const styles = readFileSync(resolve(import.meta.dir, "styles.css"), "utf8");
 
 test("1280 create and append ID fields are wider than the default kebab plus input chrome", () => {
@@ -33,11 +34,11 @@ test("default kebabs would clip in the old 180px first column at 10px mono", () 
 });
 
 test("create and append ID fields own a full row, expose the default kebab as title, and do not sit in a 180px track", () => {
-  expect(workbench).toContain(`placeholder={INVESTIGATION_CREATE_ID_EXAMPLE}`);
-  expect(workbench).toContain(`title={INVESTIGATION_CREATE_ID_EXAMPLE}`);
+  expect(createForm).toContain("investigation-id-field");
+  expect(createForm).toContain('data-testid="investigation-create-id"');
+  expect(createForm).toContain("title={exampleId}");
   expect(workbench).toContain(`placeholder={INVESTIGATION_APPEND_ID_EXAMPLE}`);
   expect(workbench).toContain(`title={INVESTIGATION_APPEND_ID_EXAMPLE}`);
-  expect(workbench).toContain('data-testid="investigation-create-id"');
   expect(workbench).toContain('data-testid="investigation-append-id"');
   expect(workbench).toContain("investigation-id-field");
   expect(styles).toContain(".investigation-id-field { grid-column: 1 / -1;");

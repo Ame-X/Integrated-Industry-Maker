@@ -455,9 +455,7 @@ export function InvestigationWorkbench({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [entryKind, setEntryKind] = useState<IndustrialInvestigationEntry["kind"]>(
-    returnCandidateId ? "decision" : "observation",
-  );
+  const [entryKind, setEntryKind] = useState<IndustrialInvestigationEntry["kind"]>("observation");
   const [knownCandidateIds, setKnownCandidateIds] = useState<string[] | null>(null);
   const candidateReturn = resolveInvestigationCandidateReturn({
     candidateId: returnCandidateId,
