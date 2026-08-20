@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { analysisPath, catalogPath, designPath, experimentPath, factoryObjectPath, factoryRunId, investigationPath, overlayReturnPath, projectPath, requiresFullProjectData, runComparisonIds, runComparisonPath, studioRoute, viewPath } from "./routes";
+import { analysisPath, catalogPath, designPath, experimentPath, factoryObjectPath, factoryRunId, investigationPath, isStudioDocumentPath, overlayClosePath, overlayReturnPath, projectLocation, projectPath, requiresFullProjectData, runComparisonIds, runComparisonPath, studioRoute, viewPath } from "./routes";
 
 test("Studio builds and parses every stable project-qualified route", () => {
   const cases = [
@@ -19,10 +19,32 @@ test("Studio builds and parses every stable project-qualified route", () => {
   for (const item of cases) expect(studioRoute(item.path)).toEqual(expect.objectContaining(item.expected));
 });
 
-test("malformed or unknown Studio routes fall back to the launcher", () => {
-  for (const path of ["/memory-fab/unknown", "/memory-fab/factory/assets/x", "/%E0%A4%A"]) {
-    expect(studioRoute(path)).toEqual(expect.objectContaining({ projectId: null, view: "overview" }));
-  }
+test("unknown project views stay in the project instead of falling back to the launcher", () => {
+  expect(studioRoute("/memory-fab/nonexistent-tab")).toEqual(expect.objectContaining({
+    projectId: "memory-fab",
+    view: "overview",
+    unrecognizedPath: "nonexistent-tab",
+  }));
+  expect(studioRoute("/memory-fab/factory/assets/x")).toEqual(expect.objectContaining({
+    projectId: "memory-fab",
+    view: "overview",
+    unrecognizedPath: "factory/assets/x",
+  }));
+});
+
+test("malformed encoding falls back to the launcher", () => {
+  expect(studioRoute("/%E0%A4%A")).toEqual(expect.objectContaining({ projectId: null, view: "overview", unrecognizedPath: null }));
+});
+
+test("Studio document paths include unknown project views and exclude API and bundle files", () => {
+  expect(isStudioDocumentPath("/")).toBeTrue();
+  expect(isStudioDocumentPath("/memory-fab")).toBeTrue();
+  expect(isStudioDocumentPath("/memory-fab/nonexistent-tab")).toBeTrue();
+  expect(isStudioDocumentPath("/memory-fab/analysis/diagnostics/fab-loss.input-starvation%3Adevice%3Afurnace-1")).toBeTrue();
+  expect(isStudioDocumentPath("/api/projects")).toBeFalse();
+  expect(isStudioDocumentPath("/api/health")).toBeFalse();
+  expect(isStudioDocumentPath("/main.js")).toBeFalse();
+  expect(isStudioDocumentPath("/main.css")).toBeFalse();
 });
 
 test("Factory paths preserve one encoded immutable run identity", () => {
@@ -67,15 +89,30 @@ test("reload, back, and forward reconstruct route state without browser-only aut
 test("route-backed surfaces return only to a path owned by the same project", () => {
   expect(overlayReturnPath("memory-fab", { inmOverlayFrom: "/memory-fab" })).toBe("/memory-fab");
   expect(overlayReturnPath("memory-fab", { inmOverlayFrom: "/memory-fab/factory/devices/furnace-1" })).toBe("/memory-fab/factory/devices/furnace-1");
+  expect(overlayReturnPath("memory-fab", { inmOverlayFrom: "/memory-fab/factory?run=114-simulate" })).toBe("/memory-fab/factory?run=114-simulate");
   expect(overlayReturnPath("memory-fab", { inmOverlayFrom: "/memory-fab-other" })).toBeNull();
   expect(overlayReturnPath("memory-fab", { inmOverlayFrom: "/ironworks" })).toBeNull();
   expect(overlayReturnPath("memory-fab", null)).toBeNull();
+});
+
+test("overlay close restores the previous project place or the matching tab", () => {
+  expect(overlayClosePath("memory-fab", "analysis", { inmOverlayFrom: "/memory-fab/factory?run=114-simulate" }))
+    .toBe("/memory-fab/factory?run=114-simulate");
+  expect(overlayClosePath("memory-fab", "designs", null, { designProgramId: "burn-in-changeover-convergence" }))
+    .toBe("/memory-fab/designs");
+  expect(overlayClosePath("memory-fab", "analysis", null)).toBe("/memory-fab");
+  expect(overlayClosePath("memory-fab", "experiments", null, { experimentId: "greenfield-dram-design" }))
+    .toBe("/memory-fab/experiments");
+  expect(overlayClosePath("memory-fab", "investigations", null, { investigationId: "source-lot-back-end-service" }))
+    .toBe("/memory-fab/investigations");
+  expect(projectLocation("/memory-fab/factory", "?run=114-simulate")).toBe("/memory-fab/factory?run=114-simulate");
 });
 
 test("direct Experiment, Design, and Investigation routes use lightweight project surfaces", () => {
   expect(requiresFullProjectData("experiments")).toBeFalse();
   expect(requiresFullProjectData("designs")).toBeFalse();
   expect(requiresFullProjectData("investigations")).toBeFalse();
+  expect(requiresFullProjectData("overview", "nonexistent-tab")).toBeFalse();
   for (const view of ["overview", "factory", "runs", "catalog", "analysis"] as const) {
     expect(requiresFullProjectData(view)).toBeTrue();
   }

@@ -94,7 +94,7 @@ const COMMANDS: Omit<CliCommandDescriptor, "exitCodes">[] = [
     return {
       id, usage: `inm ${id} <path> [selection] [--json]`,
       description: id === "validate" ? "Compile and validate the selected industrial project."
-        : id === "inspect" ? "Read the shared project workbench snapshot."
+        : id === "inspect" ? "Read the shared project workbench snapshot. Default output is intentionally dense for Agents; humans should prefer --section NAME --json."
           : id === "analyze" ? "Analyze nominal production, contracts, logistics, and power."
             : "Plan installed capacity against the Objective and Scenario.",
       effect: "read-only", supportsJson: true, arguments: [path, project, ...selection, ...(outputSections.length ? [sectionArgument(outputSections)] : []), json],

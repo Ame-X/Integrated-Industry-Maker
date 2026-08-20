@@ -1670,7 +1670,7 @@ test("public Design Program workflow discovers, inspects, and executes without m
   const executed = await runCli(["design", projectDir, "--program", "integrated-dram-fab", "--run", "--max-candidates", "1", "--progress", "ndjson", "--json"]);
   expect(executed.exitCode).toBe(0);
   const progress = executed.stderr.trim().split("\n").map((line) => JSON.parse(line));
-  expect(progress[0]).toEqual(expect.objectContaining({ schemaVersion: 3, type: "progress", command: "design", progress: expect.objectContaining({ phase: "run-started", sequence: 1 }) }));
+  expect(progress[0]).toEqual(expect.objectContaining({ schemaVersion: 2, type: "progress", command: "design", progress: expect.objectContaining({ phase: "run-started", sequence: 1 }) }));
   expect(progress.filter((event) => event.progress.phase === "case-completed" && event.progress.evaluation.kind === "baseline")).toHaveLength(5);
   expect(progress.filter((event) => event.progress.phase === "case-completed" && event.progress.evaluation.kind === "seed")).toHaveLength(5);
   expect(progress.filter((event) => event.progress.phase === "case-completed" && event.progress.evaluation.kind === "candidate")).toHaveLength(5);

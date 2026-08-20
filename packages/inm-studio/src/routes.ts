@@ -3,7 +3,8 @@ import type { StudioSelection } from "./selection";
 export type AssetKind = "devices" | "resources" | "processes" | "routes";
 export type StudioView = "overview" | "factory" | "runs" | "designs" | "investigations" | "catalog" | "analysis" | "experiments";
 
-export function requiresFullProjectData(view: StudioView): boolean {
+export function requiresFullProjectData(view: StudioView, unrecognizedPath?: string | null): boolean {
+  if (unrecognizedPath) return false;
   return view !== "experiments" && view !== "designs" && view !== "investigations";
 }
 
@@ -19,6 +20,16 @@ export interface StudioRoute {
   assetKind: AssetKind | null;
   assetId: string | null;
   diagnosticId: string | null;
+  unrecognizedPath: string | null;
+}
+
+const STUDIO_STATIC_PATHS = new Set(["/main.js", "/main.js.map", "/main.css"]);
+
+export function isStudioDocumentPath(pathname: string): boolean {
+  if (pathname === "/") return true;
+  if (STUDIO_STATIC_PATHS.has(pathname)) return false;
+  if (pathname === "/api" || pathname.startsWith("/api/")) return false;
+  return /^\/[^/]+(?:\/.*)?$/.test(pathname);
 }
 
 export const projectPath = (projectId: string) => `/${encodeURIComponent(projectId)}`;
@@ -43,24 +54,70 @@ export const designPath = (projectId: string, programId?: string, runId?: string
 export const investigationPath = (projectId: string, investigationId?: string) =>
   `${projectPath(projectId)}/investigations${investigationId ? `/${encodeURIComponent(investigationId)}` : ""}`;
 
+export function projectLocation(pathname = window.location.pathname, search = window.location.search): string {
+  return `${pathname}${search}`;
+}
+
 export function overlayReturnPath(projectId: string, state: unknown): string | null {
   if (!state || typeof state !== "object" || !("inmOverlayFrom" in state)) return null;
   const value = (state as { inmOverlayFrom?: unknown }).inmOverlayFrom;
   if (typeof value !== "string") return null;
   const root = projectPath(projectId);
-  return value === root || value.startsWith(`${root}/`) ? value : null;
+  const pathOnly = value.split(/[?#]/, 1)[0] ?? value;
+  return pathOnly === root || pathOnly.startsWith(`${root}/`) ? value : null;
+}
+
+export function overlayClosePath(
+  projectId: string,
+  view: StudioView,
+  state: unknown,
+  subject?: {
+    experimentId?: string | null;
+    designProgramId?: string | null;
+    investigationId?: string | null;
+    diagnosticId?: string | null;
+    assetKind?: AssetKind | null;
+  },
+): string {
+  const from = overlayReturnPath(projectId, state);
+  if (from) return from;
+  if (view === "designs" && subject?.designProgramId) return designPath(projectId);
+  if (view === "experiments" && subject?.experimentId) return experimentPath(projectId);
+  if (view === "investigations" && subject?.investigationId) return investigationPath(projectId);
+  if (view === "analysis" && subject?.diagnosticId) return analysisPath(projectId);
+  if (view === "catalog" && subject?.assetKind) return catalogPath(projectId);
+  return projectPath(projectId);
+}
+
+function emptyStudioRoute(projectId: string | null = null, unrecognizedPath: string | null = null): StudioRoute {
+  return {
+    projectId,
+    view: "overview",
+    experimentId: null,
+    candidateId: null,
+    designProgramId: null,
+    designRunId: null,
+    investigationId: null,
+    selection: null,
+    assetKind: null,
+    assetId: null,
+    diagnosticId: null,
+    unrecognizedPath,
+  };
 }
 
 export function studioRoute(pathname = window.location.pathname): StudioRoute {
   const segments = pathname.split("/").filter(Boolean);
   try {
     const projectId = segments[0] ? decodeURIComponent(segments[0]) : null;
-    const base = { projectId, experimentId: null, candidateId: null, designProgramId: null, designRunId: null, investigationId: null, selection: null, assetKind: null, assetId: null, diagnosticId: null };
-    if (segments.length === 1 && projectId) return { ...base, view: "overview" };
-    if (projectId && segments[1] === "factory" && (segments.length === 2 || segments.length === 4)) {
-      const kind = segments[2] === "devices" ? "device" : segments[2] === "connections" ? "connection" : null;
-      if (segments.length === 4 && !kind) throw new Error("Invalid factory object kind");
-      return { ...base, view: "factory", selection: kind && segments[3] ? { kind, id: decodeURIComponent(segments[3]) } : null };
+    const base = emptyStudioRoute(projectId);
+    if (segments.length === 1 && projectId) return base;
+    if (projectId && segments[1] === "factory") {
+      if (segments.length === 2) return { ...base, view: "factory" };
+      if (segments.length === 4) {
+        const kind = segments[2] === "devices" ? "device" : segments[2] === "connections" ? "connection" : null;
+        if (kind) return { ...base, view: "factory", selection: { kind, id: decodeURIComponent(segments[3]!) } };
+      }
     }
     if (projectId && segments.length === 2 && segments[1] === "runs") return { ...base, view: "runs" };
     if (projectId && segments[1] === "catalog" && segments.length <= 4) {
@@ -85,6 +142,9 @@ export function studioRoute(pathname = window.location.pathname): StudioRoute {
     if ((segments.length === 2 || segments.length === 3) && segments[1] === "investigations") return {
       ...base, view: "investigations", investigationId: segments[2] ? decodeURIComponent(segments[2]) : "",
     };
-  } catch { /* malformed routes fall back to the launcher */ }
-  return { projectId: null, view: "overview", experimentId: null, candidateId: null, designProgramId: null, designRunId: null, investigationId: null, selection: null, assetKind: null, assetId: null, diagnosticId: null };
+    if (projectId && segments.length >= 2) {
+      return emptyStudioRoute(projectId, segments.slice(1).map((segment) => decodeURIComponent(segment)).join("/"));
+    }
+  } catch { /* malformed encoding falls back to the launcher */ }
+  return emptyStudioRoute();
 }

@@ -8,11 +8,22 @@ import * as THREE from "three";
 import "./styles.css";
 import { connectedSceneObjects, normalizeStudioSelection, selectStudioObject, type StudioSelection } from "./selection";
 import { factoryPresentation, type FactoryLabelDensity, type FactoryPresentation as FactoryPresentationPolicy, type FactoryPresentationRequest } from "./factory-presentation";
-import { analysisPath, catalogPath, designPath, experimentPath, factoryObjectPath, factoryRunId, investigationPath, overlayReturnPath, projectPath, requiresFullProjectData, runComparisonIds, runComparisonPath, studioRoute, viewPath, type AssetKind, type StudioView } from "./routes";
+import { analysisPath, catalogPath, designPath, experimentPath, factoryObjectPath, factoryRunId, investigationPath, overlayClosePath, overlayReturnPath, projectLocation, projectPath, requiresFullProjectData, runComparisonIds, runComparisonPath, studioRoute, viewPath, type AssetKind, type StudioView } from "./routes";
+import { resolveAnalysisDiagnosticFocus, type AnalysisDiagnosticFocus } from "./analysis-diagnostic-focus";
 import { ExperimentWorkbench } from "./experiment-workbench";
 import { DesignWorkbench } from "./design-workbench";
 import { InvestigationWorkbench } from "./investigation-workbench";
 import { parseStudioWatchMessage } from "./watch-protocol";
+import { GlossaryTerm } from "./studio-glossary";
+import { factoryWorldLoadingPresentation, initialStudioLoading, studioProjectSurfacePhase } from "./studio-surface-state";
+import {
+  compareSelectionState,
+  comparisonMatchesSelection,
+  extraCompareRunOptions,
+  humanCompareRejection,
+  isUnknownCompatibleRunError,
+  requestedRunFromUnknownError,
+} from "./run-identity-state";
 
 type Status = "idle" | "sleeping" | "waiting-input" | "processing" | "blocked-output" | "unpowered" | "failed";
 type StudioSupervisorStatus = {
@@ -728,6 +739,7 @@ interface StudioData {
     analysisHash: string;
   }>;
   selectedRun: string | null;
+  unknownRequestedRun?: string | null;
   runs: Array<{ name: string; score: number; decision: string; blueprint: string; resultHash: string }>;
 }
 
@@ -1491,15 +1503,36 @@ function FactoryWorld({ data, tick, selection, presentationRequest, onPresentati
   </>;
 }
 
-function Metric({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+function Metric({ label, value, accent }: { label: React.ReactNode; value: React.ReactNode; accent?: boolean }) {
   return <div className={`metric ${accent ? "accent" : ""}`}><span>{label}</span><strong>{value}</strong></div>;
 }
 
 function InspectorHeader({ kind, id, title, subtitle, onClose }: { kind: string; id: string; title: string; subtitle: string; onClose: () => void }) {
   return <header className="scene-inspector-header">
     <div><span>{kind}</span><h2>{title}</h2><code>{id}</code><p>{subtitle}</p></div>
-    <button aria-label="Close inspector" onClick={onClose}>×</button>
+    <button className="text-icon-button" aria-label="Close inspector" title="Close inspector" onClick={onClose}>Close</button>
   </header>;
+}
+
+function FactoryWorldReady({ onReady, children }: { onReady: () => void; children: React.ReactNode }) {
+  useEffect(() => { onReady(); }, [onReady]);
+  return <>{children}</>;
+}
+
+function StudioBootScreen({ projectId, view, onBack }: { projectId?: string | null; view?: string | null; onBack?: () => void }) {
+  const place = view && projectId ? `${view} · ${projectId}` : projectId ?? "Workspace";
+  return <div className="studio-boot" data-testid="studio-first-paint">
+    <header className="studio-boot-header">
+      <div className="studio-boot-mark">INM</div>
+      <div><small>INM Studio{projectId ? <> / <code>{projectId}</code></> : null}</small><strong>{projectId ? "Opening project" : "INM Studio"}</strong></div>
+    </header>
+    <div className="studio-boot-body">
+      <span>LOADING</span>
+      <strong>{place}</strong>
+      <div className="studio-boot-bar" aria-hidden="true"><i /></div>
+      {onBack && <button type="button" onClick={onBack}>Back to projects</button>}
+    </div>
+  </div>;
 }
 
 function InspectorFlow({ label, amounts }: { label: string; amounts: Array<{ resource: string; buffer: string; count: number; minimumTreatmentLevel?: number; treatmentLevel?: number }> }) {
@@ -1776,7 +1809,10 @@ function AssetBrowser({ data, initialKind = "devices", initialId, onNavigate, on
     <section className="asset-browser" role="dialog" aria-modal="true" aria-label="Project assets">
       <header className="asset-browser-header">
         <div><span className="eyebrow">PROJECT CATALOG</span><h2>{data.name}</h2><p>Self-contained · {data.assets.devices.length} devices · {data.assets.resources.length} resources · {data.assets.processes.length} processes · {data.assets.routes.length} routes</p></div>
-        <button className="icon-button" onClick={onClose} aria-label="Close asset browser">×</button>
+        <div className="workbench-chrome">
+          <button className="workbench-back" type="button" data-testid="catalog-back" onClick={onClose}>Back to {data.name}</button>
+          <button className="icon-button" onClick={onClose} aria-label="Close asset browser" title="Close asset browser">×</button>
+        </div>
       </header>
       <div className="asset-browser-body">
         <nav className="asset-kinds" aria-label="Asset categories">
@@ -1878,7 +1914,17 @@ function AssetBrowser({ data, initialKind = "devices", initialId, onNavigate, on
   </div>;
 }
 
-function AnalysisBrowser({ data, focusDiagnostic, onClose }: { data: StudioData; focusDiagnostic?: WorkbenchDiagnostic; onClose: () => void }) {
+function AnalysisBrowser({
+  data,
+  diagnosticFocus,
+  onClearFocus,
+  onClose,
+}: {
+  data: StudioData;
+  diagnosticFocus: AnalysisDiagnosticFocus<WorkbenchDiagnostic>;
+  onClearFocus: () => void;
+  onClose: () => void;
+}) {
   const analysis = data.analysis;
   const plan = data.capacityPlan;
   const [diagnosticQuery, setDiagnosticQuery] = useState("");
@@ -1893,10 +1939,13 @@ function AnalysisBrowser({ data, focusDiagnostic, onClose }: { data: StudioData;
     return () => window.removeEventListener("keydown", escape);
   }, [onClose]);
   return <div className="modal-backdrop" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}>
-    <section className={`analysis-browser ${focusDiagnostic ? "has-focus" : ""}`} role="dialog" aria-modal="true" aria-label="Industrial analysis">
+    <section className={`analysis-browser ${diagnosticFocus.kind !== "none" ? "has-focus" : ""}`} role="dialog" aria-modal="true" aria-label="Industrial analysis">
       <header className="analysis-header">
         <div><span className="eyebrow">COMPILED INDUSTRIAL MODEL</span><h2>{data.name}</h2><p>Nominal design envelope + measured selected-run flow</p></div>
-        <button className="icon-button" onClick={onClose} aria-label="Close industrial analysis">×</button>
+        <div className="workbench-chrome">
+          <button className="workbench-back" type="button" data-testid="analysis-back" onClick={onClose}>Back to {data.name}</button>
+          <button className="icon-button" onClick={onClose} aria-label="Close industrial analysis" title="Close industrial analysis">×</button>
+        </div>
       </header>
       <div className="analysis-summary">
         <Metric label="DECLARATIVE DEVICES" value={String(analysis.declarativeDevices)} accent />
@@ -1906,7 +1955,18 @@ function AnalysisBrowser({ data, focusDiagnostic, onClose }: { data: StudioData;
         <Metric label="POWER GRIDS" value={String(analysis.powerGrids.length)} />
         <Metric label="WARNINGS" value={String(warningCount)} />
       </div>
-      {focusDiagnostic && <div className={`analysis-focus ${focusDiagnostic.severity}`} data-diagnostic-id={focusDiagnostic.id}><span>{focusDiagnostic.severity.toUpperCase()}</span><div><code>{focusDiagnostic.code}</code><strong>{focusDiagnostic.message}</strong><small>{focusDiagnostic.evidence.source} · {focusDiagnostic.subjects.map((subject) => `${subject.kind}:${subject.id}`).join(" · ")}</small></div></div>}
+      {diagnosticFocus.kind === "found" && <div className={`analysis-focus ${diagnosticFocus.diagnostic.severity}`} data-diagnostic-id={diagnosticFocus.diagnostic.id} data-testid="analysis-diagnostic-focus"><span>{diagnosticFocus.diagnostic.severity.toUpperCase()}</span><div><code>{diagnosticFocus.diagnostic.code}</code><strong>{diagnosticFocus.diagnostic.message}</strong><small>{diagnosticFocus.diagnostic.evidence.source} · {diagnosticFocus.diagnostic.subjects.map((subject) => `${subject.kind}:${subject.id}`).join(" · ")}</small></div></div>}
+      {(diagnosticFocus.kind === "unknown" || diagnosticFocus.kind === "incomplete") && <div className="analysis-focus analysis-focus-missing" role="status" data-testid="unknown-diagnostic-notice">
+        <span>{diagnosticFocus.kind === "incomplete" ? "INCOMPLETE" : "UNKNOWN"}</span>
+        <div>
+          <code>{diagnosticFocus.requestedId}</code>
+          <strong>{diagnosticFocus.kind === "incomplete" ? "This diagnostic address is incomplete" : "This diagnostic is not in the current Analysis"}</strong>
+          <small>{diagnosticFocus.kind === "incomplete"
+            ? `The copied id is truncated or missing its connection/hash tail. ${diagnosticFocus.completions.length === 1 ? "One current diagnostic starts with this prefix." : `${diagnosticFocus.completions.length} current diagnostics start with this prefix.`}`
+            : "The copied id is unknown or stale. This overlay is not the requested target."}</small>
+        </div>
+        <button type="button" data-testid="unknown-diagnostic-open-list" onClick={onClearFocus}>Open Analysis list</button>
+      </div>}
       <div className="analysis-body">
         <section className="analysis-section logistics-analysis">
           <div className="analysis-section-title"><span>TARGET-RATE CAPACITY PLAN</span><b>{plan.ready ? "READY" : `${plan.gaps.length} GAPS`} · {plan.targetRatePerMinute.toFixed(2)} {plan.targetResource.toUpperCase()}/MIN</b></div>
@@ -2050,8 +2110,114 @@ function ProjectLauncher({ index }: { index: ProjectIndex }) {
   </div>;
 }
 
-function ProjectLoading({ projectId, onBack }: { projectId: string; onBack: () => void }) {
-  return <div className="route-state"><div className="route-mark">INM</div><span>OPENING PROJECT</span><strong>{projectId}</strong><div className="loading-bar"><i /></div><button onClick={onBack}>← PROJECTS</button></div>;
+function ProjectLoading({ projectId, view, onBack }: { projectId: string; view?: string; onBack: () => void }) {
+  return <StudioBootScreen projectId={projectId} view={view} onBack={onBack} />;
+}
+
+function UnknownRunNotice({
+  projectId,
+  requestedRun,
+  fallbackRun,
+  onClearQuery,
+  onUseFallback,
+  onOpenRuns,
+  onBackToProject,
+}: {
+  projectId: string;
+  requestedRun: string;
+  fallbackRun?: string | null;
+  onClearQuery: () => void;
+  onUseFallback?: () => void;
+  onOpenRuns: () => void;
+  onBackToProject: () => void;
+}) {
+  return <section className="unknown-run-notice" role="status" data-testid="unknown-run-notice">
+    <div>
+      <span>UNKNOWN RUN</span>
+      <h2>This project has no completed run named <code>{requestedRun}</code></h2>
+      <p>{projectId} is still open. Clear the run from the address, pick a completed run, or return to Overview. This is not a missing project.</p>
+    </div>
+    <nav>
+      <button type="button" data-testid="unknown-run-clear" onClick={onClearQuery}>Clear run from address</button>
+      {fallbackRun && onUseFallback && <button type="button" data-testid="unknown-run-use-current" onClick={onUseFallback}>Use current run {fallbackRun}</button>}
+      <button type="button" data-testid="unknown-run-open-runs" onClick={onOpenRuns}>Open Runs</button>
+      <button type="button" data-testid="unknown-run-back-project" onClick={onBackToProject}>Back to project</button>
+    </nav>
+  </section>;
+}
+
+function ProjectIdentityHeader({
+  indexName,
+  projectId,
+  projectName,
+  view,
+  onBack,
+  onNavigate,
+}: {
+  indexName: string;
+  projectId: string;
+  projectName: string;
+  view: StudioView;
+  onBack: () => void;
+  onNavigate: (view: StudioView) => void;
+}) {
+  const tabs: Array<{ view: StudioView; label: string }> = [
+    { view: "overview", label: "OVERVIEW" },
+    { view: "factory", label: "FACTORY" },
+    { view: "runs", label: "RUNS" },
+    { view: "designs", label: "DESIGN" },
+    { view: "investigations", label: "INVESTIGATE" },
+    { view: "experiments", label: "EXPERIMENTS" },
+    { view: "analysis", label: "ANALYSIS" },
+    { view: "catalog", label: "CATALOG" },
+  ];
+  const destination = (target: StudioView) => target === "overview" ? projectPath(projectId)
+    : target === "catalog" ? catalogPath(projectId)
+      : target === "analysis" ? analysisPath(projectId)
+        : target === "designs" ? designPath(projectId)
+        : target === "investigations" ? investigationPath(projectId)
+        : target === "experiments" ? experimentPath(projectId)
+          : target === "factory" ? factoryObjectPath(projectId)
+            : viewPath(projectId, "runs");
+  return <header className="project-header">
+    <div className="header-project">
+      <a className="back-button" href="/" onClick={(event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault(); onBack();
+      }} aria-label="Back to projects">←</a>
+      <div className="mark">INM</div>
+      <div><div className="breadcrumb"><span>{indexName}</span><b>/</b><code>{projectId}</code></div><h1>{projectName}</h1></div>
+    </div>
+    <nav className="project-nav" aria-label="Project workbench">
+      {tabs.map((tab) => <a href={destination(tab.view)} key={tab.view} data-testid={`view-${tab.view}`} aria-current={view === tab.view ? "page" : undefined} className={view === tab.view ? "active" : ""} onClick={(event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault(); onNavigate(tab.view);
+      }} title={tab.label}>{tab.label}</a>)}
+    </nav>
+  </header>;
+}
+
+function UnknownViewCard({
+  projectId,
+  unrecognizedPath,
+  onBackToProject,
+  onBackToProjects,
+}: {
+  projectId: string;
+  unrecognizedPath: string;
+  onBackToProject: () => void;
+  onBackToProjects: () => void;
+}) {
+  return <div className="route-state error-state" data-testid="unknown-view-card">
+    <div className="route-mark">!</div>
+    <span>UNKNOWN VIEW</span>
+    <strong>/{projectId}/{unrecognizedPath}</strong>
+    <p>Studio has no project view at this address. This is not a missing project.</p>
+    <nav>
+      <button type="button" data-testid="unknown-view-back-project" onClick={onBackToProject}>Back to project</button>
+      <button type="button" data-testid="unknown-view-back-projects" onClick={onBackToProjects}>← PROJECTS</button>
+    </nav>
+  </div>;
 }
 
 function ProjectHeader({ indexName, data, overview, view, loading, selectedRun, onBack, onNavigate, onRefresh }: {
@@ -2083,25 +2249,25 @@ function ProjectHeader({ indexName, data, overview, view, loading, selectedRun, 
         : target === "experiments" ? experimentPath(data.projectId)
           : target === "factory" ? factoryObjectPath(data.projectId, null, selectedRun)
             : viewPath(data.projectId, "runs");
-  return <header className="project-header">
+  return <header className="project-header" data-testid="project-header">
     <div className="header-project">
       <a className="back-button" href="/" onClick={(event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault(); onBack();
-      }} aria-label="Back to projects">←</a>
+      }} aria-label="Back to projects" title="Back to projects">←</a>
       <div className="mark">INM</div>
-      <div><div className="breadcrumb"><span>{indexName}</span><b>/</b><code>{data.projectId}</code></div><h1>{data.name}</h1></div>
+      <div><div className="breadcrumb"><span>{indexName}</span><b>/</b><code>{data.projectId}</code></div><h1 title={data.name}>{data.name}</h1></div>
     </div>
     <nav className="project-nav" aria-label="Project workbench">
       {tabs.map((tab) => <a href={destination(tab.view)} key={tab.view} data-testid={`view-${tab.view}`} aria-current={view === tab.view ? "page" : undefined} className={view === tab.view ? "active" : ""} onClick={(event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault(); onNavigate(tab.view);
-      }}>{tab.label}{tab.count !== undefined && <b>{tab.count}</b>}</a>)}
+      }} title={tab.label}>{tab.label}{tab.count !== undefined && <b>{tab.count}</b>}</a>)}
     </nav>
     <div className="header-tools compact-tools">
-      <span className="project-local"><i /> PROJECT LOCAL</span>
-      <span className="hash">BP {(view === "factory" ? data.blueprintHash : overview.hashes.blueprintHash).slice(0, 10)}</span>
-      <button onClick={onRefresh}>{loading ? "SYNCING" : "REFRESH"}</button>
+      <span className="project-local" title="This Studio session is bound to one self-contained project"><i /> PROJECT LOCAL</span>
+      <span className="hash" title={`Selected Blueprint hash BP ${(view === "factory" ? data.blueprintHash : overview.hashes.blueprintHash).slice(0, 10)}`}>BP {(view === "factory" ? data.blueprintHash : overview.hashes.blueprintHash).slice(0, 10)}</span>
+      <button type="button" onClick={onRefresh} title={loading ? "Refreshing project evidence" : "Refresh project evidence"}>{loading ? "SYNCING" : "REFRESH"}</button>
     </div>
   </header>;
 }
@@ -2117,7 +2283,7 @@ function CopyButton({ text, label = "COPY CLI", testId }: { text: string; label?
     }
     window.setTimeout(() => setStatus("idle"), 1_600);
   };
-  return <button className={status === "copied" ? "copy-confirmed" : status === "failed" ? "copy-failed" : ""} data-testid={testId} onClick={() => { void copy(); }} aria-live="polite">{status === "copied" ? "COPIED ✓" : status === "failed" ? "COPY FAILED" : label}</button>;
+  return <button className={status === "copied" ? "copy-confirmed" : status === "failed" ? "copy-failed" : ""} data-testid={testId} title={label} onClick={() => { void copy(); }} aria-live="polite">{status === "copied" ? "COPIED ✓" : status === "failed" ? "COPY FAILED" : label}</button>;
 }
 
 function operationCli(snapshot: ProjectWorkbenchSnapshot, operation: WorkbenchOperationDescriptor): string {
@@ -2142,7 +2308,7 @@ function OperationResultDialog({ result, cli, onClose }: { result: ProjectOperat
   const validation = result.operation === "validate" ? data as { valid?: boolean; devices?: number; connections?: number; regions?: number; resourceNodes?: number } : null;
   return <div className="modal-backdrop" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}>
     <section className="operation-result" role="dialog" aria-modal="true" aria-label={`Operation result: ${result.operation}`} data-testid={`operation-result-${result.operation}`}>
-      <header><div><span className="eyebrow">SHARED CORE OPERATION</span><h2>{result.operation}</h2><p>{result.effect} · {result.status} in {result.durationMs.toFixed(1)} ms</p></div><button className="icon-button" onClick={onClose} aria-label="Close operation result">×</button></header>
+      <header><div><span className="eyebrow">SHARED CORE OPERATION</span><h2>{result.operation}</h2><p>{result.effect} · {result.status} in {result.durationMs.toFixed(1)} ms</p></div><button className="icon-button" onClick={onClose} aria-label="Close operation result" title="Close operation result">Close</button></header>
       <div className="operation-context">
         <div><small>SELECTION</small><strong>{result.context.selection.blueprint}</strong><code>{result.context.selection.world} / {result.context.selection.productionPlan} / {result.context.selection.scenario} / {result.context.selection.objective}</code></div>
         <div><small>INPUT HASH</small><strong>{result.context.hashes.engineVersion}</strong><code>BP {result.context.hashes.blueprintHash.slice(0, 12)} · PLAN {result.context.hashes.productionPlanHash.slice(0, 12)}</code></div>
@@ -2364,7 +2530,7 @@ function ProjectOverview({ snapshot, onNavigate, onDiagnostic, onDiagnosticFocus
           </article>)}</div>
         </div>}
         {setupContributors.length > 0 && <div className="q-time-contributors setup-contributors" data-testid="setup-campaign-contributors">
-          <header><span className="eyebrow">SETUP + CHANGEOVER CONTRIBUTORS</span><small>Commissioning, recurring setup, and voluntary campaign time remain separate and conserve the measured bucket · top {Math.min(7, setupContributors.length)} of {setupContributors.length}</small></header>
+          <header><span className="eyebrow"><GlossaryTerm term="setup-campaign">SETUP + CHANGEOVER CONTRIBUTORS</GlossaryTerm></span><small>Commissioning, recurring setup, and voluntary campaign time remain separate and conserve the measured bucket · top {Math.min(7, setupContributors.length)} of {setupContributors.length}</small></header>
           <div>{setupContributors.slice(0, 7).map((contributor) => <article key={contributor.id} data-testid={`setup-campaign-contributor-${contributor.id}`}>
             <span><small>{contributorMechanismLabel(contributor.mechanism)}</small><strong>{contributor.label}</strong><code>{contributor.processes.join(" + ") || "unresolved process"}</code></span>
             <span><b>{(contributor.evidence.totalTicks! / 1000).toFixed(1)}s</b><small>{(contributor.evidence.setupTicks! / 1000).toFixed(1)} SETUP / {(contributor.evidence.campaignHoldTicks! / 1000).toFixed(1)} HOLD</small></span>
@@ -2417,7 +2583,7 @@ function ProjectOverview({ snapshot, onNavigate, onDiagnostic, onDiagnosticFocus
         <header><div><span className="eyebrow">OBJECTIVE TRADEOFF{snapshot.objectiveEvidence ? ` · ${snapshot.objectiveEvidence.runId}` : ""}</span><h3>Scored work in process</h3></div>{snapshot.objectiveEvidence && <b>{snapshot.objectiveEvidence.wip.scoreContribution.toFixed(2)}<small> SCORE</small></b>}</header>
         {snapshot.objectiveEvidence && snapshot.inventoryAccounting ? <>
           <div className="objective-component-list" data-testid="objective-score-components">{snapshot.objectiveEvidence.components.slice(0, 6).map((component) => <div key={component.id} className={component.role}><span>{component.id}</span><b>{component.contribution > 0 ? "+" : ""}{component.contribution.toFixed(2)}</b></div>)}</div>
-          <div className="contract-list">{wipContributors.slice(0, 6).map((resource) => <div key={resource.resource}><span><strong>{resource.resource}</strong><code>{resource.averageInventory.toFixed(2)} raw avg · ×{resource.equivalentUnitsPerItem} · {(resource.shareOfAverageWip * 100).toFixed(1)}%</code></span><b>{resource.averageWipEquivalentUnits.toFixed(2)}<small> EQUIV · {resource.scoreContribution.toFixed(2)} SCORE</small></b></div>)}</div>
+          <div className="contract-list">{wipContributors.slice(0, 6).map((resource) => <div key={resource.resource}><span><strong>{resource.resource}</strong><code>{resource.averageInventory.toFixed(2)} raw avg · ×{resource.equivalentUnitsPerItem} · {(resource.shareOfAverageWip * 100).toFixed(1)}%</code></span><b>{resource.averageWipEquivalentUnits.toFixed(2)}<small> <GlossaryTerm term="equiv" /> · {resource.scoreContribution.toFixed(2)} SCORE</small></b></div>)}</div>
           <div className="contract-list" data-testid="objective-wip-locations">{snapshot.objectiveEvidence.wip.locations.slice(0, 8).map((location) => <a
             key={location.id}
             href={factoryObjectPath(snapshot.project.id, location.subject, snapshot.objectiveEvidence!.runId)}
@@ -2426,7 +2592,7 @@ function ProjectOverview({ snapshot, onNavigate, onDiagnostic, onDiagnosticFocus
               event.preventDefault();
               onObjectiveTradeoff(snapshot.objectiveEvidence!.runId, location.subject);
             }}
-          ><span><strong>{location.physicalLocation}</strong><code>{location.resource} · {location.kind} · {location.averageInventory.toFixed(2)} raw avg · ×{location.equivalentUnitsPerItem}</code></span><b>{location.averageWipEquivalentUnits.toFixed(2)}<small> EQUIV · {(location.shareOfAverageWip * 100).toFixed(1)}%</small></b></a>)}</div>
+          ><span><strong>{location.physicalLocation}</strong><code>{location.resource} · {location.kind} · {location.averageInventory.toFixed(2)} raw avg · ×{location.equivalentUnitsPerItem}</code></span><b>{location.averageWipEquivalentUnits.toFixed(2)}<small> <GlossaryTerm term="equiv" /> · {(location.shareOfAverageWip * 100).toFixed(1)}%</small></b></a>)}</div>
           <footer><span>{snapshot.inventoryAccounting.averageWipEquivalentUnits.toFixed(2)} average {snapshot.inventoryAccounting.wipEquivalentUnit}</span><span>{snapshot.inventoryAccounting.averageRawWipInventory.toFixed(2)} raw WIP items</span><span>{snapshot.inventoryAccounting.averageTotalInventory.toFixed(2)} total raw items</span></footer>
           <p className="objective-interpretation">Objective accounting evidence, not proof that the inventory is avoidable.</p>
         </> : <div className="overview-empty"><span>Create a compatible immutable run to measure the Objective's WIP scope.</span></div>}
@@ -2499,9 +2665,24 @@ function RunsOverview({
     setFromRunId(comparisonIds.fromRunId ?? previousRun);
     setToRunId(comparisonIds.toRunId ?? newestRun);
   }, [comparisonIds.fromRunId, comparisonIds.toRunId, newestRun, previousRun]);
+  const knownRunIds = snapshot.runs.map((run) => run.id);
+  const selection = compareSelectionState({ fromRunId, toRunId, knownRunIds });
+  const extraOptions = extraCompareRunOptions([fromRunId, toRunId], knownRunIds);
+  const compareOptions = [...extraOptions, ...[...snapshot.runs].reverse().map((run) => run.id)];
+  const runLabel = (runId: string) => {
+    const run = snapshot.runs.find((item) => item.id === runId);
+    return run ? `${run.id} · ${run.score.toFixed(3)}` : `${runId} · not a completed run`;
+  };
   const changedLosses = comparison?.losses.buckets.filter((bucket) =>
     Math.abs(bucket.scoreDelta) > 1e-12 || bucket.leadingContributorChanged) ?? [];
-  const canCompare = Boolean(fromRunId && toRunId && fromRunId !== toRunId);
+  const canCompare = selection.canCompare;
+  const comparisonCurrent = comparisonMatchesSelection(
+    comparison ? { fromId: comparison.from.run.id, toId: comparison.to.run.id } : null,
+    fromRunId,
+    toRunId,
+  );
+  const showComparison = Boolean(comparison && comparisonCurrent);
+  const showStaleComparison = Boolean(comparison && !comparisonCurrent && selection.canCompare);
   const fromMetrics = comparison?.from.metrics;
   const toMetrics = comparison?.to.metrics;
   const productionIntentReduced = comparison?.intervention.kind === "production-plan"
@@ -2519,14 +2700,23 @@ function RunsOverview({
     <header><span className="eyebrow">IMMUTABLE EVIDENCE</span><h2>Simulation runs</h2><p>Every result is reconstructed from exact project artifacts; browser memory and the current editable Blueprint are not evidence authority.</p></header>
     {snapshot.runs.length >= 2 && <section className="run-compare-workbench" aria-label="Compare immutable runs">
       <form onSubmit={(event) => { event.preventDefault(); if (canCompare) onCompare(fromRunId, toRunId); }}>
-        <div><label htmlFor="compare-from-run">FROM · CONTROL</label><select id="compare-from-run" value={fromRunId} onChange={(event) => setFromRunId(event.target.value)}>{[...snapshot.runs].reverse().map((run) => <option key={run.id} value={run.id}>{run.id} · {run.score.toFixed(3)}</option>)}</select></div>
+        <div><label htmlFor="compare-from-run">FROM · CONTROL</label><select id="compare-from-run" value={fromRunId} onChange={(event) => setFromRunId(event.target.value)}>{compareOptions.map((runId) => <option key={`from-${runId}`} value={runId}>{runLabel(runId)}</option>)}</select></div>
         <span aria-hidden="true">→</span>
-        <div><label htmlFor="compare-to-run">TO · INTERVENTION</label><select id="compare-to-run" value={toRunId} onChange={(event) => setToRunId(event.target.value)}>{[...snapshot.runs].reverse().map((run) => <option key={run.id} value={run.id}>{run.id} · {run.score.toFixed(3)}</option>)}</select></div>
-        <button type="submit" disabled={!canCompare || comparisonLoading}>{comparisonLoading ? "VERIFYING…" : fromRunId === toRunId ? "CHOOSE TWO RUNS" : "COMPARE EXACT EVIDENCE"}</button>
+        <div><label htmlFor="compare-to-run">TO · INTERVENTION</label><select id="compare-to-run" value={toRunId} onChange={(event) => setToRunId(event.target.value)}>{compareOptions.map((runId) => <option key={`to-${runId}`} value={runId}>{runLabel(runId)}</option>)}</select></div>
+        <div className="run-compare-action">
+          <button type="submit" disabled={!canCompare || comparisonLoading} aria-disabled={!canCompare || comparisonLoading} title={selection.reason ?? undefined} data-testid="compare-submit">
+            {comparisonLoading ? "VERIFYING…" : !canCompare ? (selection.block?.kind === "same-run" ? "SAME RUN" : "CANNOT COMPARE") : "COMPARE EXACT EVIDENCE"}
+          </button>
+          {selection.reason && <p className="run-compare-blocked" role="status" data-testid="compare-blocked-reason">{selection.reason}</p>}
+        </div>
       </form>
       <p>Compatibility is verified from saved execution identities, Scenario duration, seed, catalogs, and each Run’s own Blueprint—not from adjacency or current source.</p>
-      {comparisonError && <div className="run-comparison-error" role="alert"><b>COMPARISON REJECTED</b><span>{comparisonError}</span></div>}
-      {comparison && fromMetrics && toMetrics && <div className="run-comparison-result" data-testid="run-comparison-result">
+      {comparisonError && <div className="run-comparison-error" role="alert"><b>CANNOT COMPARE</b><span>{comparisonError}</span></div>}
+      {showStaleComparison && <div className="run-comparison-stale" role="status" data-testid="run-comparison-stale">
+        <b>NOT CURRENT</b>
+        <span>The evidence below is {comparison!.from.run.id} → {comparison!.to.run.id}. FROM / TO now name a different pair. Compare again to replace it.</span>
+      </div>}
+      {comparison && fromMetrics && toMetrics && (showComparison || showStaleComparison) && <div className={`run-comparison-result${showStaleComparison ? " stale" : ""}`} data-testid="run-comparison-result" data-current={showComparison ? "true" : "false"}>
         <header>
           <div><span>EXACT EVIDENCE DELTA · {comparison.context.engineVersion}</span><h3>{comparison.from.run.id} <i>→</i> {comparison.to.run.id}</h3><code>{comparison.intervention.kind.toUpperCase()} · {comparison.intervention.from.id} {comparison.intervention.from.hash.slice(0, 12)} → {comparison.intervention.to.id} {comparison.intervention.to.hash.slice(0, 12)}</code></div>
           <b className={`${comparison.verdict.toLowerCase()}${productionIntentReduced ? " production-tradeoff" : ""}`}>{comparison.verdict === "IMPROVED" ? "SCORE IMPROVED" : comparison.verdict}<small>{signedRunDelta(comparison.delta.score, 6)} SCORE</small></b>
@@ -2537,7 +2727,7 @@ function RunsOverview({
           {comparison.intervention.kind === "production-plan" ? <>
             <article><small>SCHEDULED / RELEASED</small><strong>{fromMetrics.scheduledLots}/{fromMetrics.releasedLots} <i>→</i> {toMetrics.scheduledLots}/{toMetrics.releasedLots}</strong><b>{signedRunDelta(comparison.delta.scheduledLots, 0)} LOTS</b></article>
             <article><small>DELIVERED ITEMS</small><strong>{fromMetrics.deliveredItems} <i>→</i> {toMetrics.deliveredItems}</strong><b>{signedRunDelta(comparison.delta.deliveredItems, 0)}</b></article>
-            <article><small>WIP EQUIVALENTS</small><strong>{fromMetrics.averageWipEquivalentUnits.toFixed(3)} <i>→</i> {toMetrics.averageWipEquivalentUnits.toFixed(3)}</strong><b>{signedRunDelta(comparison.delta.averageWipEquivalentUnits)}</b></article>
+            <article><small>WIP <GlossaryTerm term="equiv">EQUIVALENTS</GlossaryTerm></small><strong>{fromMetrics.averageWipEquivalentUnits.toFixed(3)} <i>→</i> {toMetrics.averageWipEquivalentUnits.toFixed(3)}</strong><b>{signedRunDelta(comparison.delta.averageWipEquivalentUnits)}</b></article>
           </> : <>
             <article><small>BUILD COST</small><strong>{fromMetrics.totalBuildCost.toFixed(0)} <i>→</i> {toMetrics.totalBuildCost.toFixed(0)}</strong><b>{signedRunDelta(comparison.delta.totalBuildCost, 0)}</b></article>
             <article><small>OCCUPIED AREA</small><strong>{fromMetrics.occupiedArea.toFixed(0)} <i>→</i> {toMetrics.occupiedArea.toFixed(0)}</strong><b>{signedRunDelta(comparison.delta.occupiedArea, 0)} CELLS</b></article>
@@ -2598,6 +2788,7 @@ function App() {
   const [routeAssetKind, setRouteAssetKind] = useState<AssetKind | null>(initialRoute.assetKind);
   const [routeAssetId, setRouteAssetId] = useState<string | null>(initialRoute.assetId);
   const [routeDiagnostic, setRouteDiagnostic] = useState<string | null>(initialRoute.diagnosticId);
+  const [routeUnrecognizedPath, setRouteUnrecognizedPath] = useState<string | null>(initialRoute.unrecognizedPath);
   const [index, setIndex] = useState<ProjectIndex | null>(null);
   const [data, setData] = useState<StudioData | null>(null);
   const [experimentCatalog, setExperimentCatalog] = useState<{ projectId: string; experiments: BlueprintBenchmarkSummary[] } | null>(null);
@@ -2607,7 +2798,7 @@ function App() {
   const [overview, setOverview] = useState<ProjectWorkbenchSnapshot | null>(null);
   const [observation, setObservation] = useState<FactoryObservationBrief | null>(null);
   const [run, setRun] = useState<string | null>(null);
-  const [routeRun, setRouteRun] = useState<string | null>(initialRoute.view === "factory" ? factoryRunId() : null);
+  const [routeRun, setRouteRun] = useState<string | null>(factoryRunId());
   const [routeRunComparison, setRouteRunComparison] = useState(initialRoute.view === "runs"
     ? initialRunComparison
     : { fromRunId: null, toRunId: null });
@@ -2617,7 +2808,8 @@ function App() {
   const [tick, setTick] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(4);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() => initialStudioLoading(initialRoute.projectId, initialRoute.view));
+  const [worldPainted, setWorldPainted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [operationStatus, setOperationStatus] = useState<{ id: string; cli: string } | null>(null);
   const [operationResult, setOperationResult] = useState<ProjectOperationResult<unknown> | null>(null);
@@ -2672,17 +2864,29 @@ function App() {
     const sequence = ++requestSequence.current;
     setLoading(true);
     setError(null);
-    try {
+    const selectionQuery = () => {
       const query = new URLSearchParams();
-      if (selectedRun) query.set("run", selectedRun);
-      else {
-        const routeQuery = new URLSearchParams(window.location.search);
-        for (const key of ["world", "blueprint", "productionPlan", "scenario", "objective"] as const) {
-          const value = routeQuery.get(key);
-          if (value) query.set(key, value);
-        }
+      const routeQuery = new URLSearchParams(window.location.search);
+      for (const key of ["world", "blueprint", "productionPlan", "scenario", "objective"] as const) {
+        const value = routeQuery.get(key);
+        if (value) query.set(key, value);
       }
-      const next = await responseJson<StudioData>(await fetch(`/api/projects/${encodeURIComponent(projectId)}/data${query.size ? `?${query}` : ""}`));
+      return query;
+    };
+    const readStudioData = async (runId?: string | null) => {
+      const query = selectionQuery();
+      if (runId) query.set("run", runId);
+      return responseJson<StudioData>(await fetch(`/api/projects/${encodeURIComponent(projectId)}/data${query.size ? `?${query}` : ""}`));
+    };
+    try {
+      let next: StudioData;
+      try {
+        next = await readStudioData(selectedRun);
+      } catch (firstError) {
+        const message = firstError instanceof Error ? firstError.message : String(firstError);
+        if (!selectedRun || !isUnknownCompatibleRunError(message)) throw firstError;
+        next = { ...await readStudioData(null), unknownRequestedRun: selectedRun };
+      }
       const bootstrapQuery = new URLSearchParams(next.selection);
       if (next.selectedRun) bootstrapQuery.set("run", next.selectedRun);
       const bootstrap = await responseJson<{
@@ -2695,10 +2899,11 @@ function App() {
       setObservation(bootstrap.observation);
       setSelection((current) => normalizeStudioSelection(next, current ?? studioRoute().selection));
       setRun(next.selectedRun);
-      runRef.current = next.selectedRun;
+      runRef.current = next.unknownRequestedRun ? selectedRun ?? next.selectedRun : next.selectedRun;
       projectRef.current = next.projectId;
       setTick(0);
       setPlaying(false);
+      setWorldPainted(false);
     } catch (nextError) {
       if (sequence === requestSequence.current) setError(nextError instanceof Error ? nextError.message : String(nextError));
     } finally {
@@ -2734,6 +2939,7 @@ function App() {
     setRouteAssetKind(null);
     setRouteAssetId(null);
     setRouteDiagnostic(null);
+    setRouteUnrecognizedPath(null);
     setSelection(null);
     setError(null);
     setRouteSurfaceError(null);
@@ -2761,13 +2967,14 @@ function App() {
     if (path === window.location.pathname) return;
     const overlay = view === "catalog" || view === "analysis" || view === "experiments" || view === "designs" || view === "investigations";
     const currentOverlay = routeView === "catalog" || routeView === "analysis" || routeView === "experiments" || routeView === "designs" || routeView === "investigations";
-    const state = overlay ? currentOverlay ? window.history.state : { inmOverlayFrom: window.location.pathname } : {};
+    const state = overlay ? currentOverlay ? window.history.state : { inmOverlayFrom: projectLocation() } : {};
     if (currentOverlay) window.history.replaceState(overlay ? state : {}, "", path);
     else window.history.pushState(state, "", path);
+    setRouteRun(factoryRunId());
     setRouteView(view); setRouteExperiment(view === "experiments" ? "" : null); setRouteCandidate(null);
     setRouteDesignProgram(view === "designs" ? "" : null); setRouteDesignRun(null);
     setRouteInvestigation(view === "investigations" ? "" : null);
-    setRouteAssetKind(null); setRouteAssetId(null); setRouteDiagnostic(null); setSelection(null);
+    setRouteAssetKind(null); setRouteAssetId(null); setRouteDiagnostic(null); setRouteUnrecognizedPath(null); setSelection(null);
     if (view === "runs") setRouteRunComparison({ fromRunId: null, toRunId: null });
   }, [routeProject, routeView, run]);
 
@@ -2780,19 +2987,29 @@ function App() {
 
   const closeRouteSurface = useCallback(() => {
     if (!routeProject) return;
-    const path = overlayReturnPath(routeProject, window.history.state) ?? projectPath(routeProject);
-    const nextRoute = studioRoute(path);
+    const path = overlayClosePath(routeProject, routeView, window.history.state, {
+      experimentId: routeExperiment,
+      designProgramId: routeDesignProgram,
+      investigationId: routeInvestigation,
+      diagnosticId: routeDiagnostic,
+      assetKind: routeAssetKind,
+    });
+    const pathname = path.split(/[?#]/, 1)[0] ?? path;
+    const search = path.includes("?") ? `?${path.split("?", 2)[1]!.split("#", 1)[0]}` : "";
+    const nextRoute = studioRoute(pathname);
     window.history.replaceState({}, "", path);
     setRouteView(nextRoute.view); setRouteExperiment(nextRoute.experimentId); setRouteCandidate(nextRoute.candidateId);
     setRouteDesignProgram(nextRoute.designProgramId); setRouteDesignRun(nextRoute.designRunId);
     setRouteInvestigation(nextRoute.investigationId);
-    setRouteAssetKind(nextRoute.assetKind); setRouteAssetId(nextRoute.assetId); setRouteDiagnostic(nextRoute.diagnosticId); setSelection(nextRoute.selection);
-  }, [routeProject]);
+    setRouteAssetKind(nextRoute.assetKind); setRouteAssetId(nextRoute.assetId); setRouteDiagnostic(nextRoute.diagnosticId); setRouteUnrecognizedPath(nextRoute.unrecognizedPath); setSelection(nextRoute.selection);
+    if (nextRoute.view === "factory") setRouteRun(factoryRunId(search));
+    else if (nextRoute.view === "runs") setRouteRunComparison(runComparisonIds(search));
+  }, [routeAssetKind, routeDesignProgram, routeDiagnostic, routeExperiment, routeInvestigation, routeProject, routeView]);
 
   const navigateExperiment = useCallback((experimentId: string | null) => {
     if (!routeProject) return;
     if (experimentId === null) { closeRouteSurface(); return; }
-    const state = routeView === "experiments" ? window.history.state : { inmOverlayFrom: window.location.pathname };
+    const state = routeView === "experiments" ? window.history.state : { inmOverlayFrom: projectLocation() };
     window.history.pushState(state, "", experimentPath(routeProject, experimentId || undefined));
     setRouteView(experimentId === null ? "overview" : "experiments");
     setRouteExperiment(experimentId);
@@ -2810,13 +3027,13 @@ function App() {
 
   const navigateCandidateDirect = useCallback((experimentId: string, candidateId: string) => {
     if (!routeProject) return;
-    window.history.pushState({ inmOverlayFrom: window.location.pathname }, "", experimentPath(routeProject, experimentId, candidateId));
+    window.history.pushState({ inmOverlayFrom: projectLocation() }, "", experimentPath(routeProject, experimentId, candidateId));
     setRouteView("experiments"); setRouteExperiment(experimentId); setRouteCandidate(candidateId);
   }, [routeProject]);
 
   const navigateDesignProgram = useCallback((programId: string) => {
     if (!routeProject) return;
-    const state = routeView === "designs" ? window.history.state : { inmOverlayFrom: window.location.pathname };
+    const state = routeView === "designs" ? window.history.state : { inmOverlayFrom: projectLocation() };
     window.history.pushState(state, "", designPath(routeProject, programId));
     setRouteView("designs"); setRouteDesignProgram(programId); setRouteDesignRun(null);
     setRouteExperiment(null); setRouteCandidate(null); setRouteAssetKind(null); setRouteAssetId(null); setRouteDiagnostic(null); setSelection(null);
@@ -2862,7 +3079,7 @@ function App() {
     if (investigationId === null) { closeRouteSurface(); return; }
     const state = routeView === "investigations"
       ? window.history.state
-      : { inmOverlayFrom: window.location.pathname };
+      : { inmOverlayFrom: projectLocation() };
     const evidenceQuery = new URLSearchParams(window.location.search);
     const comparisonFrom = evidenceQuery.get("from");
     const comparisonTo = evidenceQuery.get("to");
@@ -2894,9 +3111,9 @@ function App() {
 
   const navigateAnalysisDiagnostic = useCallback((diagnosticId: string | null) => {
     if (!routeProject) return;
-    const state = routeView === "analysis" ? window.history.state : { inmOverlayFrom: window.location.pathname };
+    const state = routeView === "analysis" ? window.history.state : { inmOverlayFrom: projectLocation() };
     window.history.pushState(state, "", analysisPath(routeProject, diagnosticId));
-    setRouteView("analysis"); setRouteDiagnostic(diagnosticId);
+    setRouteView("analysis"); setRouteDiagnostic(diagnosticId); setRouteUnrecognizedPath(null);
   }, [routeProject, routeView]);
 
   const navigateFactoryObject = useCallback((next: StudioSelection | null) => {
@@ -2934,15 +3151,16 @@ function App() {
       setRouteAssetKind(nextRoute.assetKind);
       setRouteAssetId(nextRoute.assetId);
       setRouteDiagnostic(nextRoute.diagnosticId);
+      setRouteUnrecognizedPath(nextRoute.unrecognizedPath);
       setSelection(nextRoute.selection);
-      if (nextRoute.view === "factory") setRouteRun(factoryRunId());
-      else if (nextRoute.view === "runs") setRouteRunComparison(runComparisonIds());
+      setRouteRun(factoryRunId());
+      if (nextRoute.view === "runs") setRouteRunComparison(runComparisonIds());
       if (!nextRoute.projectId) { setData(null); setOverview(null); setObservation(null); }
     };
     window.addEventListener("popstate", popstate);
     return () => window.removeEventListener("popstate", popstate);
   }, []);
-  const fullProjectSurface = requiresFullProjectData(routeView);
+  const fullProjectSurface = requiresFullProjectData(routeView, routeUnrecognizedPath);
   useEffect(() => {
     if (routeProject && fullProjectSurface) void loadProject(routeProject, routeRun);
   }, [routeProject, routeRun, fullProjectSurface, loadProject]);
@@ -2960,24 +3178,57 @@ function App() {
       setRunComparisonLoading(false);
       return;
     }
+    if (fromRunId === toRunId) {
+      setRunComparison(null);
+      setRunComparisonError(null);
+      setRunComparisonLoading(false);
+      return;
+    }
+    const knownRunIds = overview?.project.id === routeProject ? overview.runs.map((item) => item.id) : null;
+    if (!knownRunIds) return;
+    if (compareSelectionState({ fromRunId, toRunId, knownRunIds }).block) {
+      setRunComparison(null);
+      setRunComparisonError(null);
+      setRunComparisonLoading(false);
+      return;
+    }
     let current = true;
     setRunComparison(null);
     setRunComparisonError(null);
     setRunComparisonLoading(true);
     const query = new URLSearchParams({ from: fromRunId, to: toRunId });
-    void (async () => responseJson<FactoryRunComparison>(await fetch(
-      `/api/projects/${encodeURIComponent(routeProject)}/run-comparison?${query}`,
-    )))().then((next) => {
+    void (async () => {
+      const response = await fetch(`/api/projects/${encodeURIComponent(routeProject)}/run-comparison?${query}`);
+      const value = await response.json() as FactoryRunComparison & { error?: string; code?: string; hashes?: Record<string, string> };
+      if (!response.ok) {
+        throw Object.assign(new Error(value.error ?? `Request failed (${response.status})`), {
+          code: value.code,
+          details: value.hashes,
+        });
+      }
+      return value;
+    })().then((next) => {
       if (current) setRunComparison(next);
     }).catch((nextError) => {
-      if (current) setRunComparisonError(nextError instanceof Error ? nextError.message : String(nextError));
+      if (current) {
+        setRunComparisonError(humanCompareRejection({
+          code: typeof nextError === "object" && nextError && "code" in nextError ? String((nextError as { code?: string }).code ?? "") : null,
+          message: nextError instanceof Error ? nextError.message : String(nextError),
+          fromRunId,
+          toRunId,
+          knownRunIds,
+          details: typeof nextError === "object" && nextError && "details" in nextError
+            ? (nextError as { details?: Record<string, string> }).details
+            : undefined,
+        }));
+      }
     }).finally(() => {
       if (current) setRunComparisonLoading(false);
     });
     return () => { current = false; };
-  }, [routeProject, routeRunComparison, routeView]);
+  }, [overview, routeProject, routeRunComparison, routeView]);
   useEffect(() => {
-    if (routeView !== "factory" || !data || !run || factoryRunId() === run) return;
+    if (routeView !== "factory" || !data || !run || factoryRunId() === run || data.unknownRequestedRun) return;
     window.history.replaceState(window.history.state, "", factoryObjectPath(data.projectId, selection, run));
   }, [data, routeView, run, selection]);
   useEffect(() => {
@@ -3024,13 +3275,13 @@ function App() {
     const programs = designCatalog?.projectId === routeProject ? designCatalog.programs : data?.designPrograms;
     const design = routeDesignProgram && programs?.find((item) => item.id === routeDesignProgram);
     const projectName = data?.name ?? index?.projects.find((item) => item.id === routeProject)?.name;
-    const viewLabel = routeView === "overview" ? "" : `${routeView[0]!.toUpperCase()}${routeView.slice(1)} · `;
+    const viewLabel = routeUnrecognizedPath ? "Unknown view · " : routeView === "overview" ? "" : `${routeView[0]!.toUpperCase()}${routeView.slice(1)} · `;
     document.title = experiment && projectName
       ? `${routeCandidate ? `${routeCandidate} · ` : ""}${experiment.name} · ${projectName} · INM Studio`
       : design && projectName
         ? `${routeDesignRun ? `${routeDesignRun.slice(0, 8)} · ` : ""}${design.name} · ${projectName} · INM Studio`
         : projectName ? `${viewLabel}${projectName} · INM Studio` : index ? `${index.name} · INM Studio` : "INM Studio";
-  }, [data, designCatalog, experimentCatalog, index, routeCandidate, routeDesignProgram, routeDesignRun, routeExperiment, routeProject, routeView]);
+  }, [data, designCatalog, experimentCatalog, index, routeCandidate, routeDesignProgram, routeDesignRun, routeExperiment, routeProject, routeUnrecognizedPath, routeView]);
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -3067,15 +3318,26 @@ function App() {
     if (error && !index) return <div className="route-state error-state"><span>WORKSPACE ERROR</span><strong>{error}</strong><button onClick={() => window.location.reload()}>RETRY</button></div>;
     return <ProjectLauncher index={index!} />;
   }
+  if (routeUnrecognizedPath) {
+    return <UnknownViewCard
+      projectId={routeProject}
+      unrecognizedPath={routeUnrecognizedPath}
+      onBackToProject={() => navigateProject(routeProject)}
+      onBackToProjects={() => navigateProject(null)}
+    />;
+  }
   if (routeView === "experiments") {
     const experiments = experimentCatalog?.projectId === routeProject
       ? experimentCatalog.experiments
       : data?.projectId === routeProject ? data.experiments : null;
-    if (!experiments && !routeSurfaceError) return <ProjectLoading projectId={routeProject} onBack={() => navigateProject(null)} />;
+    if (!experiments && !routeSurfaceError) return <ProjectLoading projectId={routeProject} view="experiments" onBack={() => navigateProject(null)} />;
     if (!experiments || routeSurfaceError) return <div className="route-state error-state"><div className="route-mark">!</div><span>EXPERIMENTS UNAVAILABLE</span><strong>{routeSurfaceError ?? routeProject}</strong><button onClick={() => navigateProject(null)}>← PROJECTS</button></div>;
+    const projectTitle = data?.projectId === routeProject && data.name
+      || index?.projects.find((item) => item.id === routeProject)?.name
+      || routeProject;
     return <main className="project-shell experiment-route-shell">
       <ExperimentWorkbench
-        projectId={routeProject} experiments={experiments} selectedId={routeExperiment || null} selectedCandidateId={routeCandidate}
+        projectId={routeProject} projectTitle={projectTitle} experiments={experiments} selectedId={routeExperiment || null} selectedCandidateId={routeCandidate}
         refreshRevision={projectRefreshRevision}
         onSelect={(experimentId) => navigateExperiment(experimentId)} onSelectCandidate={navigateCandidate} onDesignSource={navigateDesignSource}
         onInvestigationSource={navigateInvestigationSource} onClose={closeRouteSurface}
@@ -3086,20 +3348,27 @@ function App() {
     const programs = designCatalog?.projectId === routeProject
       ? designCatalog.programs
       : data?.projectId === routeProject ? data.designPrograms : null;
-    if (!programs && !routeSurfaceError) return <ProjectLoading projectId={routeProject} onBack={() => navigateProject(null)} />;
+    if (!programs && !routeSurfaceError) return <ProjectLoading projectId={routeProject} view="designs" onBack={() => navigateProject(null)} />;
     if (!programs || routeSurfaceError) return <div className="route-state error-state"><div className="route-mark">!</div><span>DESIGNS UNAVAILABLE</span><strong>{routeSurfaceError ?? routeProject}</strong><button onClick={() => navigateProject(null)}>← PROJECTS</button></div>;
+    const projectTitle = data?.projectId === routeProject && data.name
+      || index?.projects.find((item) => item.id === routeProject)?.name
+      || routeProject;
     return <main className="project-shell design-route-shell">
       <DesignWorkbench
-        projectId={routeProject} programs={programs} selectedProgramId={routeDesignProgram || null} selectedRunId={routeDesignRun}
+        projectId={routeProject} projectTitle={projectTitle} programs={programs} selectedProgramId={routeDesignProgram || null} selectedRunId={routeDesignRun}
         refreshRevision={projectRefreshRevision}
         onSelectProgram={navigateDesignProgram} onSelectRun={navigateDesignRun} onCandidate={navigateCandidateDirect} onClose={closeRouteSurface}
       />
     </main>;
   }
   if (routeView === "investigations") {
+    const projectTitle = data?.projectId === routeProject && data.name
+      || index?.projects.find((item) => item.id === routeProject)?.name
+      || routeProject;
     return <main className="project-shell investigation-route-shell">
       <InvestigationWorkbench
         projectId={routeProject}
+        projectTitle={projectTitle}
         selectedId={routeInvestigation || null}
         refreshRevision={projectRefreshRevision}
         onSelect={navigateInvestigation}
@@ -3107,13 +3376,65 @@ function App() {
       />
     </main>;
   }
-  if ((!data || !overview || !observation) && loading) return <ProjectLoading projectId={routeProject} onBack={() => navigateProject(null)} />;
-  if (!data || !overview || !observation || error) return <div className="route-state error-state"><div className="route-mark">!</div><span>PROJECT UNAVAILABLE</span><strong>{error ?? routeProject}</strong><button onClick={() => navigateProject(null)}>← PROJECTS</button></div>;
+  const unknownRunId = data?.unknownRequestedRun
+    ?? (isUnknownCompatibleRunError(error) ? requestedRunFromUnknownError(error) ?? routeRun : null);
+  const clearUnknownRun = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("run");
+    window.history.pushState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    setRouteRun(null);
+    if (routeProject) void loadProject(routeProject, null);
+  };
+  const useCurrentRun = () => {
+    if (!routeProject) return;
+    const fallback = data?.selectedRun ?? null;
+    window.history.pushState({}, "", factoryObjectPath(routeProject, selection, fallback));
+    setRouteView("factory");
+    setRouteRun(fallback);
+  };
+  if ((!data || !overview || !observation || error) && unknownRunId) {
+    const indexProject = index?.projects.find((item) => item.id === routeProject);
+    return <main className="project-shell" data-testid="unknown-run-shell">
+      <ProjectIdentityHeader
+        indexName={index?.name ?? "WORKSPACE"}
+        projectId={routeProject}
+        projectName={indexProject?.name ?? routeProject}
+        view={routeView}
+        onBack={() => navigateProject(null)}
+        onNavigate={navigateView}
+      />
+      <UnknownRunNotice
+        projectId={routeProject}
+        requestedRun={unknownRunId}
+        fallbackRun={data?.selectedRun}
+        onClearQuery={clearUnknownRun}
+        onUseFallback={data?.selectedRun ? useCurrentRun : undefined}
+        onOpenRuns={() => navigateView("runs")}
+        onBackToProject={() => navigateView("overview")}
+      />
+    </main>;
+  }
+  const projectPhase = studioProjectSurfacePhase({
+    hasProjectData: Boolean(data && overview && observation),
+    loading,
+    error,
+  });
+  if (projectPhase === "loading") return <ProjectLoading projectId={routeProject} view={routeView} onBack={() => navigateProject(null)} />;
+  if (projectPhase === "error" || !data || !overview || !observation) return <div className="route-state error-state"><div className="route-mark">!</div><span>PROJECT UNAVAILABLE</span><strong>{error ?? routeProject}</strong><button onClick={() => navigateProject(null)}>Back to projects</button></div>;
 
   const header = <ProjectHeader
     indexName={index?.name ?? "WORKSPACE"} data={data} overview={overview} view={routeView} loading={loading} selectedRun={run}
     onBack={() => navigateProject(null)} onNavigate={navigateView} onRefresh={() => void loadProject(data.projectId, run)}
   />;
+  const unknownRunBanner = unknownRunId ? <UnknownRunNotice
+    projectId={data.projectId}
+    requestedRun={unknownRunId}
+    fallbackRun={data.selectedRun}
+    onClearQuery={clearUnknownRun}
+    onUseFallback={data.selectedRun ? useCurrentRun : undefined}
+    onOpenRuns={() => navigateView("runs")}
+    onBackToProject={() => navigateView("overview")}
+  /> : null;
   const openDiagnostic = (diagnostic: WorkbenchDiagnostic) => {
     const subject = diagnostic.subjects[0];
     if (subject?.kind === "device") { navigateFactoryObject({ kind: "device", id: subject.id }); return; }
@@ -3158,9 +3479,10 @@ function App() {
     onRun={openRun} onObjectiveTradeoff={navigateObjectiveTradeoff} onOperation={(operation, cli) => { void executeOperation(operation, cli); }} />;
 
   if (routeView !== "factory") {
-    const focusedDiagnostic = routeDiagnostic ? overview.diagnostics.find((diagnostic) => diagnostic.id === routeDiagnostic) : undefined;
+    const diagnosticFocus = resolveAnalysisDiagnosticFocus(routeDiagnostic, overview.diagnostics);
     return <main className={`project-shell ${loading ? "syncing" : ""}`}>
       {header}
+      {unknownRunBanner}
       <div className="workbench-content">{routeView === "runs" ? <RunsOverview
         snapshot={overview}
         comparisonIds={routeRunComparison}
@@ -3171,9 +3493,16 @@ function App() {
         onOpenFactory={openRun}
       /> : overviewContent}</div>
       {routeView === "catalog" && <AssetBrowser data={data} initialKind={routeAssetKind ?? "devices"} initialId={routeAssetId} onNavigate={navigateCatalog} onClose={closeRouteSurface} />}
-      {routeView === "analysis" && <AnalysisBrowser data={data} focusDiagnostic={focusedDiagnostic} onClose={closeRouteSurface} />}
+      {routeView === "analysis" && <AnalysisBrowser data={data} diagnosticFocus={diagnosticFocus} onClearFocus={() => navigateAnalysisDiagnostic(null)} onClose={closeRouteSurface} />}
       {operationStatus && !operationResult && <div className="modal-backdrop"><section className={`operation-progress ${operationError ? "failed" : ""}`} role="dialog" aria-modal="true" aria-label={`Operation progress: ${operationStatus.id}`}><span className="eyebrow">SHARED CORE OPERATION</span><h2>{operationError ? "OPERATION FAILED" : "OPERATION RUNNING"}</h2><strong>{operationStatus.id}</strong>{operationError ? <><p>{operationError}</p><button onClick={() => { setOperationStatus(null); setOperationError(null); }}>CLOSE</button></> : <><div className="loading-bar"><i /></div><code>{operationStatus.cli}</code></>}</section></div>}
       {operationStatus && operationResult && <OperationResultDialog result={operationResult} cli={operationStatus.cli} onClose={() => { setOperationStatus(null); setOperationResult(null); setOperationError(null); }} />}
+    </main>;
+  }
+
+  if (unknownRunId) {
+    return <main className={`project-shell ${loading ? "syncing" : ""}`}>
+      {header}
+      {unknownRunBanner}
     </main>;
   }
 
@@ -3189,6 +3518,10 @@ function App() {
     if (selected) window.history.pushState({}, "", factoryObjectPath(data.projectId, selected, run));
     else window.history.replaceState({}, "", factoryObjectPath(data.projectId, null, run));
     return selected;
+  });
+  const worldLoading = factoryWorldLoadingPresentation({
+    worldPainted,
+    inspectorOpen: Boolean(selection),
   });
 
   return (
@@ -3207,23 +3540,28 @@ function App() {
             dpr={[1, 1.75]}
             onPointerMissed={clearFactorySelection}
           >
-            <Suspense
-              fallback={
-                routeExperiment === null ? (
-                  <Html center>Loading world…</Html>
-                ) : null
-              }
-            >
-              <FactoryWorld
-                data={data}
-                tick={tick}
-                selection={selection}
-                presentationRequest={factoryPresentationRequest}
-                onPresentationMode={setFactoryPresentationMode}
-                onSelection={chooseSceneObject}
-              />
+            <Suspense fallback={null}>
+              <FactoryWorldReady onReady={() => setWorldPainted(true)}>
+                <FactoryWorld
+                  data={data}
+                  tick={tick}
+                  selection={selection}
+                  presentationRequest={factoryPresentationRequest}
+                  onPresentationMode={setFactoryPresentationMode}
+                  onSelection={chooseSceneObject}
+                />
+              </FactoryWorldReady>
             </Suspense>
           </Canvas>
+          {worldLoading.kind !== "none" && (
+            <div
+              className={`viewport-world-loading ${worldLoading.kind}`}
+              role="status"
+              data-testid="factory-world-loading"
+            >
+              {worldLoading.label}
+            </div>
+          )}
           <div className="viewport-title">
             <span className="live-dot" /> FACTORY SYSTEM{" "}
             <b>{data.regions.length} INDUSTRIAL ZONES</b>
@@ -3239,6 +3577,7 @@ function App() {
                 type="button"
                 aria-pressed={factoryPresentationRequest === request}
                 data-testid={`factory-presentation-${request}`}
+                title={request === "work-cell" ? "Work-cell camera scale" : request === "auto" ? "Automatic camera scale" : "Overview camera scale"}
                 onClick={() => setFactoryPresentationRequest(request)}
               >
                 {request === "work-cell" ? "WORK CELL" : request.toUpperCase()}
@@ -3249,6 +3588,7 @@ function App() {
                 type="button"
                 aria-pressed={factoryPresentationRequest === "selection"}
                 data-testid="factory-presentation-selection"
+                title="Focus the selected factory object"
                 onClick={() => setFactoryPresentationRequest("selection")}
               >
                 FOCUS
@@ -3399,7 +3739,7 @@ function App() {
                   accent
                 />
                 <Metric
-                  label="PEAK WIP EQUIV / RAW"
+                  label={<>PEAK WIP <GlossaryTerm term="equiv" /> / RAW</>}
                   value={`${data.metrics.inventoryAccounting.peakWipEquivalentUnits.toFixed(0)} / ${data.metrics.inventoryAccounting.peakRawWipInventory.toFixed(0)}`}
                 />
                 {Object.entries(data.metrics.inventoryAccounting.resources)
@@ -3482,7 +3822,9 @@ function App() {
                   />
                   <Metric
                     label="RELEASE CONTROL / PEAK"
-                    value={`${data.metrics.releaseFlow.control === "conwip" ? `CONWIP ${data.metrics.releaseFlow.maximumWip}↕${data.metrics.releaseFlow.reopenAtWip}` : "OPEN LOOP"} / ${data.metrics.releaseFlow.peakActiveLots}`}
+                    value={data.metrics.releaseFlow.control === "conwip"
+                      ? <><GlossaryTerm term="conwip" /> {data.metrics.releaseFlow.maximumWip}↕{data.metrics.releaseFlow.reopenAtWip} / {data.metrics.releaseFlow.peakActiveLots}</>
+                      : `OPEN LOOP / ${data.metrics.releaseFlow.peakActiveLots}`}
                   />
                   <Metric
                     label="SERVICE AGE / OPENS"
@@ -3999,8 +4341,8 @@ function App() {
         </aside>
       </section>
       <footer className="timeline">
-        <button className="play" onClick={() => setPlaying((value) => !value)}>
-          {playing ? "Ⅱ" : "▶"}
+        <button className="play" type="button" aria-label={playing ? "Pause replay" : "Play replay"} title={playing ? "Pause replay" : "Play replay"} onClick={() => setPlaying((value) => !value)}>
+          {playing ? "Pause" : "Play"}
         </button>
         <button
           onClick={() => {
@@ -4029,6 +4371,9 @@ function App() {
           {[1, 4, 16, 64].map((value) => (
             <button
               className={speed === value ? "active" : ""}
+              type="button"
+              aria-label={`Replay speed ${value} times`}
+              title={`Replay speed ${value}×`}
               onClick={() => setSpeed(value)}
               key={value}
             >

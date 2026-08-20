@@ -234,7 +234,20 @@ test("immutable Run comparison isolates one Production Plan intervention and exp
 
 test("immutable Run comparison rejects missing and identical evidence identities", async () => {
   await expect(compareFactoryRuns(memoryFab, "100-simulate", "100-simulate"))
-    .rejects.toMatchObject({ code: "run-comparison.same-run" });
+    .rejects.toMatchObject({
+      code: "run-comparison.same-run",
+      message: "FROM and TO are the same run. Choose two different runs.",
+    });
   await expect(compareFactoryRuns(memoryFab, "missing-run", "101-simulate"))
-    .rejects.toMatchObject({ code: "run-comparison.unknown-run" });
+    .rejects.toMatchObject({
+      code: "run-comparison.unknown-run",
+      message: "FROM is not a completed run in this project (missing-run).",
+      details: expect.objectContaining({ side: "from", fromRunId: "missing-run", toRunId: "101-simulate" }),
+    });
+  await expect(compareFactoryRuns(memoryFab, "100-simulate", "missing-to"))
+    .rejects.toMatchObject({
+      code: "run-comparison.unknown-run",
+      message: "TO is not a completed run in this project (missing-to).",
+      details: expect.objectContaining({ side: "to", runId: "missing-to" }),
+    });
 });

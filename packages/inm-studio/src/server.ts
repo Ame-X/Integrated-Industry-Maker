@@ -65,6 +65,8 @@ import {
 } from "@inm/core";
 import { StudioOperationRegistry } from "./operation-registry";
 import { completedProjectRefresh, projectRefreshProbePath } from "./evidence-watch";
+import { studioDocumentHtml } from "./studio-document";
+import { isStudioDocumentPath } from "./routes";
 import { studioWatchMessage } from "./watch-protocol";
 
 const { values, positionals } = parseArgs({
@@ -283,7 +285,7 @@ async function loadStudioData(projectId: string, runName?: string, selection: Pr
   const defaultLoaded = await loadFactoryProject(projectDir, selection);
   const defaultProject = compileFactoryProject(defaultLoaded);
   const requestedRun = runName ? runs.find((run) => run.name === runName) : undefined;
-  if (runName && !requestedRun) throw new Error(`Unknown compatible immutable run '${runName}' in project '${projectId}'`);
+  const unknownRequestedRun = runName && !requestedRun ? runName : null;
   const requestedLoaded = requestedRun ? await loadFactoryProject(projectDir, requestedRun.manifest.selection) : undefined;
   const requestedBlueprint = requestedRun
     ? blueprintSchema.parse(await readJson(join(requestedRun.path, "blueprint.json")))
@@ -295,13 +297,13 @@ async function loadStudioData(projectId: string, runName?: string, selection: Pr
     throw new Error(`Immutable run '${requestedRun.name}' is not compatible with the exact selected project hashes`);
   }
   const selected = requestedRun
-    ?? (!runName ? runs.filter((run) => run.manifest.decision !== "REVERT"
+    ?? runs.filter((run) => run.manifest.decision !== "REVERT"
       && run.manifest.selection.world === defaultProject.selection.world
       && run.manifest.selection.blueprint === defaultProject.selection.blueprint
       && run.manifest.selection.productionPlan === defaultProject.selection.productionPlan
       && run.manifest.selection.scenario === defaultProject.selection.scenario
       && run.manifest.selection.objective === defaultProject.selection.objective
-      && sameProjectEvidenceIdentity(run.manifest.hashes, defaultProject.hashes)).at(-1) : undefined);
+      && sameProjectEvidenceIdentity(run.manifest.hashes, defaultProject.hashes)).at(-1);
   const loaded = requestedLoaded ?? defaultLoaded;
   const runBlueprint = requestedBlueprint ?? (selected
     ? JSON.parse(await readFile(join(selected.path, "blueprint.json"), "utf8"))
@@ -586,6 +588,7 @@ async function loadStudioData(projectId: string, runName?: string, selection: Pr
     metrics,
     sourceLotServices,
     selectedRun: selected?.name ?? null,
+    unknownRequestedRun,
     runs: compatibleRuns.map((run) => ({
       name: run.name,
       score: run.score,
@@ -639,7 +642,7 @@ function errorResponse(error: unknown): Response {
 
 const WATCH_TOPIC = "studio:watch";
 const startedAt = new Date().toISOString();
-const html = `<!doctype html><html><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="theme-color" content="#071014"/><title>INM Studio</title><link rel="stylesheet" href="/main.css"/></head><body><div id="root"></div><script type="module" src="/main.js"></script></body></html>`;
+const html = studioDocumentHtml();
 
 const server = Bun.serve({
   hostname: "127.0.0.1",
@@ -1226,8 +1229,7 @@ const server = Bun.serve({
         return new Response(Bun.file(realFilePath));
       }
 
-      if (url.pathname === "/" || /^\/[^/]+\/?$/.test(url.pathname)
-        || /^\/[^/]+\/(?:factory(?:\/(?:devices|connections)\/[^/]+)?|runs|catalog(?:\/(?:devices|resources|processes|routes)(?:\/[^/]+)?)?|analysis(?:\/diagnostics\/[^/]+)?|experiments(?:\/[^/]+(?:\/candidates\/[^/]+)?)?|designs(?:\/[^/]+(?:\/runs\/[^/]+)?)?|investigations(?:\/[^/]+)?)\/?$/.test(url.pathname)) {
+      if (isStudioDocumentPath(url.pathname)) {
         return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
       }
       return new Response("Not found", { status: 404 });

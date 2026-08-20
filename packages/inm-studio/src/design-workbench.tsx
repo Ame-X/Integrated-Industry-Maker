@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { BlueprintBenchmarkProgress, CandidateChangeSet, DesignDecisionEvidence, DesignProgramBrief, DesignProgramSummary, DesignRunProgress, DesignRunResult, DesignRunSummary, InspectedDesignProgramEvidence, InvalidDesignRunSummary, ResearchPromotionBoundary, WorkbenchDesignProgramEvidence } from "@inm/core";
 import { CadenceControlEvidence } from "./cadence-control-evidence";
 import { ScoreBreakdownDetails } from "./score-breakdown";
+import { DESIGN_AUTHORITY_COPY } from "./studio-layout";
 import { cancelStudioOperation, followStudioOperation, listStudioOperations, readStudioOperation, startStudioOperation } from "./studio-operation-client";
 import { isTerminalOperationExecution, type OperationExecutionSnapshot } from "@inm/core/operation-execution";
+import { GlossaryTerm } from "./studio-glossary";
 
 class DesignResponseError extends Error {
   constructor(public readonly code: string | null, public readonly detail: string) {
@@ -30,6 +32,46 @@ export interface DesignRunSelectionIssue {
 export function designRunSelectionIssue(code: string | null, message: string, runId: string): DesignRunSelectionIssue | null {
   if (code !== "design.invalid-run" && code !== "design.run-not-found") return null;
   return { runId, code, message };
+}
+
+export function excludedDesignRunInspectPath(run: InvalidDesignRunSummary): string {
+  const normalized = run.path.replaceAll("\\", "/");
+  const marker = "/design-runs/";
+  const index = normalized.lastIndexOf(marker);
+  return index >= 0 ? normalized.slice(index + 1) : `design-runs/${run.program}/${run.id}`;
+}
+
+export function excludedDesignRunReason(run: InvalidDesignRunSummary): string {
+  const message = run.message;
+  if (message.includes("result hash does not match")) {
+    return "Hash mismatch: the recorded result identity does not match its manifest. Fail-closed exclusion; the artifact stays on disk.";
+  }
+  if (message.includes("contains invalid Candidate evidence")) {
+    return "Invalid Candidate evidence: an iteration failed schema or lineage verification. Fail-closed exclusion; no auto-purge.";
+  }
+  if (message.includes("manifest identity or completion state is invalid") || message.includes("manifest structure is invalid")) {
+    return "Superseded or unreadable manifest: identity, completion, or structure no longer satisfies the current Design Run contract.";
+  }
+  if (message.includes("best Blueprint is invalid") || message.includes("best Blueprint hash does not match")) {
+    return "Invalid best Blueprint: the frozen leader cannot be reopened as current evidence.";
+  }
+  if (message.includes("continuation source")) {
+    return "Broken continuation lineage: the source run is unavailable or no longer an exact prefix.";
+  }
+  if (message.includes("decision or frontier sequence is invalid")) {
+    return "Invalid decision or frontier sequence: the recorded search ledger cannot be trusted as authority.";
+  }
+  return message.replace(new RegExp(`Design run '${run.id}'\\s*`, "i"), "").replace(/^contains\s+/i, "Contains ").trim()
+    || "Strict load failed. The artifact remains excluded from current authority.";
+}
+
+export function emptyDesignAuthorityCopy(programId: string, excludedCount: number): { title: string; detail: string } {
+  return {
+    title: "NO DESIGN EVIDENCE YET",
+    detail: excludedCount > 0
+      ? `Expected empty current authority for ${programId}. ${excludedCount} historical artifact${excludedCount === 1 ? "" : "s"} stay excluded and cannot own ranking, continuation, or promotion. Next human step: NEW RUN · 1 CANDIDATE — minutes, writes immutable evidence.`
+      : `Expected empty current authority for ${programId}. Next human step: NEW RUN · 1 CANDIDATE — minutes, writes immutable evidence under design-runs/${programId}/.`,
+  };
 }
 
 function scoreDriverCase(evidence: DesignDecisionEvidence) {
@@ -153,9 +195,10 @@ function completedCaseLabel(progress: CompletedDesignCaseProgress): string {
 }
 
 export function DesignWorkbench({
-  projectId, programs, selectedProgramId, selectedRunId, refreshRevision, onSelectProgram, onSelectRun, onCandidate, onClose,
+  projectId, projectTitle, programs, selectedProgramId, selectedRunId, refreshRevision, onSelectProgram, onSelectRun, onCandidate, onClose,
 }: {
   projectId: string;
+  projectTitle: string;
   programs: DesignProgramSummary[];
   selectedProgramId: string | null;
   selectedRunId: string | null;
@@ -183,6 +226,7 @@ export function DesignWorkbench({
   const [promoted, setPromoted] = useState<CandidateChangeSet | null>(null);
   const [commissionedCandidate, setCommissionedCandidate] = useState<CandidateChangeSet | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmingRun, setConfirmingRun] = useState(false);
   const selectedBestEvaluation = useMemo(() => {
     if (!selectedRun) return null;
     if (selectedRun.manifest.best.iteration === 0) return selectedRun.manifest.seed.evaluation;
@@ -205,6 +249,8 @@ export function DesignWorkbench({
   const selectedRunContinuable = selectedRun?.manifest.stopReason === "budget-exhausted"
     && selectedRun.manifest.frontier.scheduler.searchOrder.length > 0
     && selectedRunBaseCurrent;
+  const selectedFocus = selectedProgram ? focusDetail(selectedProgram) : null;
+  const selectedGuardrail = selectedProgram ? guardrailDetail(selectedProgram) : null;
 
   useEffect(() => {
     if (!selectedProgramId && programs[0]) onSelectProgram(programs[0].id);
@@ -231,7 +277,7 @@ export function DesignWorkbench({
 
   useEffect(() => {
     pollAbort.current?.abort();
-    setRunning(false); setActiveOperation(null); setBrief(null); setEvidence(null); setRuns([]); setInvalidRuns([]); setSelectedRun(null); setSelectedRunIssue(null); setPromoted(null); setCommissionedCandidate(null); setRunProgress(null); setLastCompletedCase(null); setError(null);
+    setRunning(false); setActiveOperation(null); setBrief(null); setEvidence(null); setRuns([]); setInvalidRuns([]); setSelectedRun(null); setSelectedRunIssue(null); setPromoted(null); setCommissionedCandidate(null); setRunProgress(null); setLastCompletedCase(null); setError(null); setConfirmingRun(false);
     if (!selectedProgramId) return;
     let active = true;
     void loadProgram(selectedProgramId).catch((nextError) => { if (active) setError(nextError instanceof Error ? nextError.message : String(nextError)); });
@@ -333,6 +379,7 @@ export function DesignWorkbench({
 
   const run = async () => {
     if (!selectedProgram || running || !evidence || evidence.currentRuns + evidence.commissionedRuns > 0) return;
+    setConfirmingRun(false);
     setRunning(true); setRunProgress(null); setLastCompletedCase(null); setError(null); setPromoted(null);
     try {
       const started = await startStudioOperation<DesignRunResult>(
@@ -383,28 +430,34 @@ export function DesignWorkbench({
     finally { setPromoting(false); }
   };
 
-  return <div className="modal-backdrop design-backdrop" role="presentation">
+  return <div className="modal-backdrop design-backdrop" role="presentation" data-scroll-owner="backdrop">
     <section className="design-workbench" role="dialog" aria-modal="true" aria-label="Factory design workbench" data-testid="design-workbench">
       <header className="design-header">
         <div><span className="eyebrow">HUMAN + AI DESIGN LOOP</span><h2>Factory design programs</h2><p>Bounded proposals · locked multi-case evidence · explicit Candidate handoff</p></div>
-        <button className="icon-button" aria-label="Close design workbench" onClick={onClose}>×</button>
+        <div className="workbench-chrome">
+          <div className="workbench-identity"><small>PROJECT</small><strong>{projectTitle}</strong><code>{projectId}</code></div>
+          <button className="workbench-back" type="button" data-testid="design-back" onClick={onClose}>Back to {projectTitle}</button>
+          <button className="icon-button" aria-label="Close design workbench" title="Close design workbench" onClick={onClose}>×</button>
+        </div>
       </header>
       <aside className="design-program-list" aria-label="Project Design Programs">
         <div className="design-list-title"><span>PROJECT-LOCAL PROGRAMS</span><b>{programs.length}</b></div>
         {programs.map((program) => <button key={program.id} className={program.id === selectedProgramId ? "selected" : ""} data-testid={`design-program-${program.id}`} onClick={() => onSelectProgram(program.id)}>
-          <strong>{program.name}</strong><code>{program.id}</code><span>{focusDetail(program).title} · {program.budget.maxCandidates} MAX · {program.frontier.maximumAlternativeBranches} ALT · {program.locked ? "LOCKED" : "UNLOCKED"}</span>
+          <strong>{program.name}</strong><code>{program.id}</code><span>{program.focus.kind === "loss" && program.focus.loss === "setup-campaign" ? <GlossaryTerm term="setup-campaign" /> : focusDetail(program).title} · {program.budget.maxCandidates} MAX · {program.frontier.maximumAlternativeBranches} ALT · {program.locked ? "LOCKED" : "UNLOCKED"}</span>
         </button>)}
         {!programs.length && <div className="design-empty">NO DESIGN PROGRAMS<br/><code>design-programs/*.design.json</code></div>}
       </aside>
       <div className="design-body">
         {!selectedProgram && !programs.length && <div className="design-empty large">THIS PROJECT HAS NO DESIGN PROGRAM</div>}
-        {!selectedProgram && programs.length > 0 && <div className="design-empty large">UNKNOWN DESIGN PROGRAM<br/><code>{selectedProgramId}</code></div>}
+        {!selectedProgram && programs.length > 0 && !selectedProgramId && <div className="design-empty large" data-testid="design-pick-program">PICK A PROGRAM<br/><span>Select a project-local Design Program to open its contract and evidence authority.</span></div>}
+        {!selectedProgram && programs.length > 0 && selectedProgramId && <div className="design-empty large">UNKNOWN DESIGN PROGRAM<br/><code>{selectedProgramId}</code></div>}
+        {selectedProgram && !brief && !error && <div className="design-empty large" data-testid="design-program-loading">LOADING DESIGN CONTRACT<br/><code>{selectedProgram.id}</code></div>}
         {selectedProgram && !brief && error && <div className="design-error" role="alert"><strong>DESIGN PROGRAM FAILED TO LOAD</strong><span>{error}</span></div>}
         {selectedProgram && brief && <>
           <section className="design-contract">
             <div><span className="eyebrow">DESIGN CONTRACT</span><h3>{selectedProgram.name}</h3><p>{selectedProgram.description}</p><code>{selectedProgram.id} · {shortHash(selectedProgram.programHash)}</code></div>
-            <div className="design-seed"><small>LOCKED BENCHMARK</small><strong>{brief.benchmark.id}</strong><span>{brief.benchmark.cases} operating cases</span><i>PROGRAM FOCUS</i><strong>{focusDetail(selectedProgram).title}</strong><span>{focusDetail(selectedProgram).detail}</span><i>HARD INDUSTRIAL OUTCOMES</i><strong>{brief.benchmark.acceptance.outcomeGuardrails?.length ?? 0} ABSOLUTE GUARDRAILS</strong><span>{brief.benchmark.acceptance.outcomeGuardrails?.reduce((total, guardrail) => total + Object.keys(guardrail.thresholds).length, 0) ?? 0} case thresholds · Benchmark-owned</span><i>CURRENT-BEST GUARDRAIL</i><strong>{guardrailDetail(selectedProgram).title}</strong><span>{guardrailDetail(selectedProgram).detail}</span><i>PARETO FRONTIER</i><strong>1 LEADER + {selectedProgram.frontier.maximumAlternativeBranches} ALTERNATIVE</strong><span>only the policy-compliant leader is promotable</span><i>{selectedProgram.seed.kind === "synthesis" ? "GENERATED FROM" : "AUTHORED SEED"}</i><strong>{selectedProgram.seed.kind === "synthesis" ? selectedProgram.seed.inputBlueprint : selectedProgram.seed.blueprint}</strong><span>{brief.seed.synthesis?.method ?? "Blueprint"} · {shortHash(brief.seed.blueprintHash)}</span><i>CURRENT PROMOTION TARGET</i><strong>{brief.promotionBase.blueprint}</strong><span>{shortHash(brief.promotionBase.hash)} · driver {brief.driver.case.id}</span></div>
-            <div className="design-run-control"><label>NEW / ADDITIONAL BUDGET <b>{budget}</b></label><input type="range" min="1" max={selectedProgram.budget.maxCandidates} value={budget} onChange={(event) => setBudget(Number(event.target.value))}/><button data-testid="run-design" disabled={running || !selectedProgram.locked || !evidence || evidence.currentRuns + evidence.commissionedRuns > 0} onClick={() => void run()}>{running && runProgress ? `RUNNING ${runProgress.work.completedCases}/${runProgress.work.plannedCases}` : running ? "STARTING…" : evidence && evidence.currentRuns + evidence.commissionedRuns > 0 ? `CURRENT ${evidence.state.toUpperCase()}` : `NEW RUN · ${budget} CANDIDATE${budget === 1 ? "" : "S"}`}</button></div>
+            <div className="design-seed"><small>LOCKED BENCHMARK</small><strong title={brief.benchmark.id}>{brief.benchmark.id}</strong><span>{brief.benchmark.cases} operating cases</span><i>PROGRAM FOCUS</i><strong title={selectedFocus?.title}>{selectedProgram.focus.kind === "loss" && selectedProgram.focus.loss === "setup-campaign" ? <GlossaryTerm term="setup-campaign">{selectedFocus?.title}</GlossaryTerm> : selectedFocus?.title}</strong><span title={selectedFocus?.detail}>{selectedFocus?.detail}</span><i title="HARD INDUSTRIAL OUTCOMES">HARD INDUSTRIAL OUTCOMES</i><strong>{brief.benchmark.acceptance.outcomeGuardrails?.length ?? 0} ABSOLUTE GUARDRAILS</strong><span>{brief.benchmark.acceptance.outcomeGuardrails?.reduce((total, guardrail) => total + Object.keys(guardrail.thresholds).length, 0) ?? 0} case thresholds · Benchmark-owned</span><i>CURRENT-BEST GUARDRAIL</i><strong title={selectedGuardrail?.title}>{selectedProgram.currentBestGuardrail.kind === "uniform" ? <GlossaryTerm term="guardrail-max">{selectedGuardrail?.title}</GlossaryTerm> : selectedGuardrail?.title}</strong><span title={selectedGuardrail?.detail}>{selectedGuardrail?.detail}</span><i><GlossaryTerm term="pareto">PARETO FRONTIER</GlossaryTerm></i><strong>1 LEADER + {selectedProgram.frontier.maximumAlternativeBranches} ALTERNATIVE</strong><span>only the policy-compliant leader is promotable</span><i>{selectedProgram.seed.kind === "synthesis" ? "GENERATED FROM" : "AUTHORED SEED"}</i><strong title={selectedProgram.seed.kind === "synthesis" ? selectedProgram.seed.inputBlueprint : selectedProgram.seed.blueprint}>{selectedProgram.seed.kind === "synthesis" ? selectedProgram.seed.inputBlueprint : selectedProgram.seed.blueprint}</strong><span title={`${brief.seed.synthesis?.method ?? "Blueprint"} · ${shortHash(brief.seed.blueprintHash)}`}>{brief.seed.synthesis?.method ?? "Blueprint"} · {shortHash(brief.seed.blueprintHash)}</span><i>CURRENT PROMOTION TARGET</i><strong title={brief.promotionBase.blueprint}>{brief.promotionBase.blueprint}</strong><span title={`${shortHash(brief.promotionBase.hash)} · driver ${brief.driver.case.id}`}>{shortHash(brief.promotionBase.hash)} · driver {brief.driver.case.id}</span></div>
+            <div className="design-run-control"><label>NEW / ADDITIONAL BUDGET <b>{budget}</b></label><input type="range" min="1" max={selectedProgram.budget.maxCandidates} value={budget} onChange={(event) => setBudget(Number(event.target.value))}/><button data-testid="run-design" disabled={running || !selectedProgram.locked || !evidence || evidence.currentRuns + evidence.commissionedRuns > 0} onClick={() => { if (running || !selectedProgram.locked || !evidence || evidence.currentRuns + evidence.commissionedRuns > 0) return; setConfirmingRun(true); }}>{running && runProgress ? `RUNNING ${runProgress.work.completedCases}/${runProgress.work.plannedCases}` : running ? "STARTING…" : evidence && evidence.currentRuns + evidence.commissionedRuns > 0 ? `CURRENT ${evidence.state.toUpperCase()}` : `NEW RUN · ${budget} CANDIDATE${budget === 1 ? "" : "S"}`}</button>{confirmingRun && <div className="design-run-confirm" data-testid="design-run-confirm" role="alertdialog" aria-label="Confirm new Design Run"><small>CREATES-ARTIFACT · BOUND {budget} CANDIDATE{budget === 1 ? "" : "S"}</small><strong>Write a new immutable Design Run</strong><span>Effect <code>creates-artifact</code> · locked {brief.benchmark.cases} operating cases · minutes, writes <code>design-runs/{selectedProgram.id}/&lt;result-hash&gt;/</code>. Confirm long work before execute. Excluded historical artifacts stay on disk.</span><div><button type="button" onClick={() => setConfirmingRun(false)}>CANCEL</button><button type="button" data-testid="confirm-design-run" onClick={() => void run()}>CONFIRM NEW RUN</button></div></div>}</div>
           </section>
           {activeOperation && <section className={`design-live-progress ${activeOperation.status}`} aria-live="polite" data-testid="design-progress"><div><span>RECONNECTABLE OPERATION · {activeOperation.status.toUpperCase()}</span><strong>{runProgress ? progressLabel(runProgress).title : activeOperation.status === "completed" ? "IMMUTABLE RESULT RETAINED" : "PREPARING DESIGN CONTRACT"}</strong><code>OP {shortHash(activeOperation.id)} · {runProgress ? progressLabel(runProgress).detail : selectedProgram.id}</code>{lastCompletedCase && runProgress?.phase !== "case-completed" && <code data-testid="design-last-completed-case">{completedCaseLabel(lastCompletedCase)}</code>}{activeOperation.error && <code>{activeOperation.error.code} · {activeOperation.error.message}</code>}</div><div><b>{runProgress ? `${runProgress.work.completedCases}/${runProgress.work.plannedCases}` : "0/—"}</b><small>CASES</small><progress value={runProgress?.work.completedCases ?? 0} max={runProgress?.work.plannedCases ?? 1}/></div>{!isTerminalOperationExecution(activeOperation.status) && <button onClick={() => void cancelRun()} disabled={activeOperation.cancelRequestedAt !== null} data-testid="cancel-design">{activeOperation.cancelRequestedAt ? "CANCELLING…" : "CANCEL"}</button>}</section>}
           <section className="design-families"><span>PROPOSAL PROVIDER</span><div><code>{selectedProgram.proposal.kind}</code>{selectedProgram.proposal.kind === "project-strategy" && <code>{selectedProgram.proposal.entry}</code>}</div></section>
@@ -417,19 +470,26 @@ export function DesignWorkbench({
           <section className="design-families"><span>ALLOWED DECISIONS</span><div>{selectedProgram.proposal.decisionFamilies.map((family) => <code key={family}>{family}</code>)}</div></section>
           {error && <div className="design-error" role="alert"><strong>DESIGN OPERATION FAILED</strong><span>{error}</span></div>}
           <section className="design-ranking">
-            <div className="design-section-title"><span>IMMUTABLE RESULT AUTHORITY</span><b>{evidence?.currentRuns ?? 0} CURRENT · {evidence?.commissionedRuns ?? 0} COMMISSIONED · {evidence?.historicalRuns ?? 0} HISTORICAL · {invalidRuns.length} EXCLUDED</b></div>
+            <div className="design-section-title"><span><GlossaryTerm term="immutable-result-authority">{DESIGN_AUTHORITY_COPY.heading}</GlossaryTerm></span><b>{evidence?.currentRuns ?? 0} CURRENT · {evidence?.commissionedRuns ?? 0} COMMISSIONED · {evidence?.historicalRuns ?? 0} HISTORICAL · {invalidRuns.length} EXCLUDED</b></div>
+            <p className="design-authority-copy" data-testid="design-authority-copy">{DESIGN_AUTHORITY_COPY.sentence}</p>
             {runs.length ? runs.map((runSummary, index) => {
               const projected = runEvidenceById.get(runSummary.id);
               const currentness = projected?.currentness.state ?? "historical";
               return <button key={runSummary.id} className={`${runSummary.id === selectedRunId ? "selected " : ""}${currentness}`} data-testid={`design-run-${runSummary.id}`} onClick={() => onSelectRun(runSummary.id)}>
               <em>{runSummary.id === evidence?.authorityRunId ? "A" : `#${index + 1}`}</em><span><strong>{shortHash(runSummary.id)}</strong><code>{currentness.toUpperCase()} · {projected?.outcome.toUpperCase() ?? "UNKNOWN"} · {currentness === "historical" ? projected?.currentness.reasons.join(" + ") : currentness === "commissioned" ? `Candidate ${projected?.currentness.commissioning?.candidateId} · ${runSummary.stopReason}` : `${runSummary.budget.evaluated}/${runSummary.budget.maximum} evaluated · ${runSummary.stopReason}`}{runSummary.continuation ? ` · from ${shortHash(runSummary.continuation.sourceResultHash)}` : ""}</code></span><b>{runSummary.best.candidateScore.toFixed(6)}<small>{signed(runSummary.best.scoreDelta)} VS BASELINE</small></b><i className={runSummary.best.iteration > 0 ? "leading" : "seed"}>{runSummary.continuation ? `CONTINUED · +${runSummary.continuation.additionalCandidateBudget}` : runSummary.best.iteration > 0 ? `ITERATION ${runSummary.best.iteration}` : runSummary.seed.source.kind === "synthesis" ? "GENERATED SEED" : "SEED LEADS"}</i>
             </button>;
-            }) : <div className="design-empty compact">NO DESIGN EVIDENCE YET · RUN A BOUNDED SEARCH</div>}
+            }) : <div className="design-empty compact" data-testid="design-empty-authority"><strong>{emptyDesignAuthorityCopy(selectedProgram.id, invalidRuns.length).title}</strong><span>{emptyDesignAuthorityCopy(selectedProgram.id, invalidRuns.length).detail}</span></div>}
           </section>
           {invalidRuns.length > 0 && <details className="design-invalid-runs" data-testid="invalid-design-runs">
             <summary><span>INVALID EVIDENCE EXCLUDED FROM AUTHORITY</span><b>{invalidRuns.length}</b></summary>
-            <div>{invalidRuns.map((run) => <article key={`${run.program}:${run.id}`}>
-              <code>{shortHash(run.id)}</code><strong>{run.code}</strong><span>{run.message}</span>
+            <div>{invalidRuns.map((run) => <article key={`${run.program}:${run.id}`} data-testid={`invalid-design-run-${run.id}`}>
+              <code>{shortHash(run.id)}</code><strong>{run.code}</strong>
+              <div>
+                <span>{excludedDesignRunReason(run)}</span>
+                <small>INSPECT {excludedDesignRunInspectPath(run)}</small>
+                <small>inm design {projectId} --program {run.program} --run-id {run.id} --json</small>
+                <button type="button" data-testid={`open-excluded-design-run-${run.id}`} onClick={() => onSelectRun(run.id)}>OPEN EXCLUDED RUN →</button>
+              </div>
             </article>)}</div>
           </details>}
           {selectedRunIssue && <section className="design-run-issue" data-testid="design-run-issue" role="status">
@@ -459,7 +519,7 @@ export function DesignWorkbench({
           {selectedRun && <section className="design-result" data-testid="design-result">
             <header><div><span className="eyebrow">SELECTED RESULT</span><h3>{shortHash(selectedRun.manifest.resultHash)}</h3><code>BLUEPRINT {shortHash(selectedRun.manifest.best.blueprintHash)}</code>{selectedRun.manifest.continuation && <code>CONTINUED FROM {shortHash(selectedRun.manifest.continuation.sourceResultHash)} · REUSED {selectedRun.manifest.continuation.reusedIterations} · +{selectedRun.manifest.continuation.additionalCandidateBudget}</code>}</div><strong>{selectedRun.manifest.best.candidateScore.toFixed(6)}<small>{signed(selectedRun.manifest.best.scoreDelta)} VS LOCKED BASELINE</small></strong></header>
             {selectedRunContinuable && <div className="design-continuation"><div><small>SEARCHABLE FRONTIER RETAINED</small><strong>Continue this exact immutable evidence chain</strong><span>Reuses {selectedRun.manifest.iterations.length} verified iterations, starts from {selectedRun.manifest.frontier.scheduler.searchOrder[0]}, and evaluates only up to {budget} new candidate{budget === 1 ? "" : "s"}. The selected source run remains unchanged.</span></div><button data-testid="continue-design" disabled={running} onClick={() => void continueRun()}>{running ? "CONTINUING…" : `CONTINUE · +${budget} CANDIDATE${budget === 1 ? "" : "S"}`}</button></div>}
-            <div className="design-frontier" data-testid="design-frontier"><div className="design-section-title"><span>FINAL PARETO FRONTIER</span><b>{selectedRun.manifest.frontier.scheduler.searchOrder[0] ? `NEXT ${selectedRun.manifest.frontier.scheduler.searchOrder[0]}` : "SEARCH EXHAUSTED"}</b></div><div>{selectedRun.manifest.frontier.nodes.map((node) => <article key={node.nodeId} className={`${node.role} ${node.searchStatus}`}><small>{node.role === "leader" ? "PROMOTABLE LEADER" : "EXPLORATORY · NOT PROMOTABLE"} · {node.searchStatus.toUpperCase()}</small><strong>{node.nodeId}</strong><code>{node.parentNodeId ? `FROM ${node.parentNodeId}` : "ROOT"} · DEPTH {node.depth}</code><b>{node.candidateScore.toFixed(6)}</b><span>{shortHash(node.blueprintHash)}</span></article>)}</div></div>
+            <div className="design-frontier" data-testid="design-frontier"><div className="design-section-title"><span>FINAL <GlossaryTerm term="pareto">PARETO</GlossaryTerm> FRONTIER</span><b>{selectedRun.manifest.frontier.scheduler.searchOrder[0] ? `NEXT ${selectedRun.manifest.frontier.scheduler.searchOrder[0]}` : "SEARCH EXHAUSTED"}</b></div><div>{selectedRun.manifest.frontier.nodes.map((node) => <article key={node.nodeId} className={`${node.role} ${node.searchStatus}`}><small>{node.role === "leader" ? "PROMOTABLE LEADER" : "EXPLORATORY · NOT PROMOTABLE"} · {node.searchStatus.toUpperCase()}</small><strong>{node.nodeId}</strong><code>{node.parentNodeId ? `FROM ${node.parentNodeId}` : "ROOT"} · DEPTH {node.depth}</code><b>{node.candidateScore.toFixed(6)}</b><span>{shortHash(node.blueprintHash)}</span></article>)}</div></div>
             {selectedBestEvaluation && <section className="design-cadence-evidence" data-testid="design-leader-cadence-control">
               <div className="design-section-title"><span>FINAL LEADER CONTROL EVIDENCE</span><b>LOCKED CASE ACTIVATION</b></div>
               {selectedBestEvaluation.cases.some((item) =>
